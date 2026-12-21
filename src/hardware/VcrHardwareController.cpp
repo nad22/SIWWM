@@ -1,0 +1,645 @@
+#include "VcrHardwareController.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QDateTime>
+#include <QDebug>
+
+#include <cmath>
+#include <cstring>
+#include <cerrno>
+
+#ifdef Q_OS_LINUX
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/ioctl.h>
+#include <linux/i2c-dev.h>
+#include <poll.h>
+#if __has_include(<bluetooth/bluetooth.h>)
+#include <bluetooth/bluetooth.h>
+#include <bluetooth/rfcomm.h>
+#define VCR_BLUETOOTH_AVAILABLE 1
+#endif
+#endif
+
+namespace {
+constexpr int kI2cSlave = 0x0703;
+
+const QHash<QChar, QString> kFont3x5 = {
+    {' ', "000000000000000"}, {'-', "000111000000000"}, {':', "000010000010000"},
+    {'0', "111101101101111"}, {'1', "010110010010111"}, {'2', "111001111100111"},
+    {'3', "111001111001111"}, {'4', "101101111001001"}, {'5', "111100111001111"},
+    {'6', "111100111101111"}, {'7', "111001010010010"}, {'8', "111101111101111"},
+    {'9', "111001111001111"}, {'A', "111101111101101"}, {'B', "110101110101110"},
+    {'C', "111100100100111"}, {'D', "110101101101110"}, {'E', "111100110100111"},
+    {'F', "111100110100100"}, {'G', "111101101101111"}, {'H', "101101111101101"},
+    {'I', "111010010010111"}, {'J', "001001001101111"}, {'K', "101101110101101"},
+    {'L', "100100100100111"}, {'M', "101111111101101"}, {'N', "101111111111101"},
+    {'O', "111101101101111"}, {'P', "111101111100100"}, {'Q', "111101101111001"},
+    {'R', "111101111110101"}, {'S', "111100111001111"}, {'T', "111010010010010"},
+    {'U', "101101101101111"}, {'V', "101101101101010"}, {'W', "101101111111101"},
+    {'X', "101101010101101"}, {'Y', "101101010010010"}, {'Z', "111001010100111"}
+};
+}
+
+VcrHardwareController::VcrHardwareController(const QString &appRoot,
+                                             const QString &dataRoot,
+                                             QObject *parent)
+    : QObject(parent), m_appRoot(appRoot), m_dataRoot(dataRoot) {
+    m_displayBuffer.assign(128 * 8, 0);
+    loadConfig();
+    initButtons();
+    initDisplay();
+    initServos();
+    initRemote();
+
+    m_pollTimer.setInterval(20);
+    connect(&m_pollTimer, &QTimer::timeout, this, &VcrHardwareController::pollHardware);
+    m_pollTimer.start();
+
+    m_remoteTimer.setInterval(1000);
+    connect(&m_remoteTimer, &QTimer::timeout, this, &VcrHardwareController::pollRemote);
+    m_remoteTimer.start();
+
+    m_servoTimer.setInterval(20);
+    connect(&m_servoTimer, &QTimer::timeout, this, &VcrHardwareController::advanceServoSequence);
+    m_servoTimer.start();
+
+    qInfo("[vcr.hardware] available=%d buttons=%d display=%d servos=%d remote=%d",
+          available() ? 1 : 0, m_buttonsAvailable ? 1 : 0,
+          m_displayAvailable ? 1 : 0, m_servosAvailable ? 1 : 0,
+          m_remoteAvailable ? 1 : 0);
+}
+
+VcrHardwareController::~VcrHardwareController() {
+    closeRemote();
+#ifdef Q_OS_LINUX
+    if (m_i2cFd >= 0)
+        ::close(m_i2cFd);
+#endif
+}
+
+void VcrHardwareController::loadConfig() {
+    QStringList candidates;
+    candidates << m_dataRoot + "/vcr-hardware.json"
+               << m_appRoot + "/config/vcr-hardware.json";
+
+    for (const QString &path : candidates) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
+        QJsonParseError error;
+        const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &error);
+        if (error.error == QJsonParseError::NoError && doc.isObject()) {
+            const QJsonObject root = doc.object();
+            m_buttonsConfig = root.value("buttons").toObject().toVariantMap();
+            m_displayConfig = root.value("display").toObject().toVariantMap();
+            m_servosConfig = root.value("servos").toObject().toVariantMap();
+            m_remoteConfig = root.value("remote").toObject().toVariantMap();
+            qInfo("[vcr.hardware] config loaded: %s", qPrintable(path));
+            return;
+        }
+    }
+
+    m_buttonsConfig = {
+        {"enabled", true},
+        {"pins", QVariantMap{
+            {"play_pause", 27}, {"stop", 17}, {"ff", 23}, {"rw", 22},
+            {"next", 25}, {"prev", 24}, {"go_start", 26}, {"eject", 5},
+            {"load", 6}, {"load_endstop", 0}, {"reset", 16}, {"time_toggle", 20}
+        }}
+    };
+    m_displayConfig = {{"enabled", true}, {"bus", 1}, {"address", "0x3C"}};
+    m_servosConfig = {{"enabled", true}, {"pwm_chip", "pwmchip0"}};
+    m_remoteConfig = {{"enabled", true}, {"name", "VCR_REMOTE"}, {"channel", 1}};
+}
+
+bool VcrHardwareController::readSysfsValue(const QString &path, QString &value) const {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    value = QString::fromLatin1(file.readAll()).trimmed();
+    return true;
+}
+
+bool VcrHardwareController::writeSysfsValue(const QString &path, const QString &value) const {
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    return file.write(value.toLatin1()) >= 0;
+}
+
+bool VcrHardwareController::exportGpio(int pin) {
+#ifdef Q_OS_LINUX
+    const QString gpioDir = QString("/sys/class/gpio/gpio%1").arg(pin);
+    if (QDir(gpioDir).exists())
+        return true;
+    return writeSysfsValue("/sys/class/gpio/export", QString::number(pin));
+#else
+    Q_UNUSED(pin);
+    return false;
+#endif
+}
+
+void VcrHardwareController::initButtons() {
+    if (!m_buttonsConfig.value("enabled", true).toBool())
+        return;
+
+    QVariantMap pins;
+    if (m_buttonsConfig.contains("pins"))
+        pins = m_buttonsConfig.value("pins").toMap();
+
+    const QStringList names = {"play_pause", "stop", "ff", "rw", "next", "prev",
+                               "go_start", "eject", "load", "load_endstop", "reset", "time_toggle"};
+    const QHash<QString, QString> events = {
+        {"play_pause", "PLAY_PAUSE"}, {"stop", "STOP"}, {"ff", "FF"}, {"rw", "RW"},
+        {"next", "NEXT"}, {"prev", "PREV"}, {"go_start", "GO_START"},
+        {"eject", "EJECT"}, {"load", "LOAD"}, {"load_endstop", "LOAD_STOP"},
+        {"reset", "RESET"}, {"time_toggle", "TIME_TOGGLE"}
+    };
+
+    for (const QString &name : names) {
+        int pin = -1;
+        if (pins.contains(name))
+            pin = pins.value(name).toInt();
+        if (pin < 0)
+            continue;
+
+        if (!exportGpio(pin))
+            continue;
+        const QString base = QString("/sys/class/gpio/gpio%1").arg(pin);
+        if (!writeSysfsValue(base + "/direction", "in"))
+            continue;
+
+        writeSysfsValue(base + "/active_low", "1");
+        ButtonMapping button;
+        button.name = name;
+        button.pin = pin;
+        button.event = events.value(name, name.toUpper());
+        button.debounceMs = name == "eject" ? 80 : (name == "load_endstop" ? 30 : 50);
+
+        QString value;
+        if (readSysfsValue(base + "/value", value)) {
+            button.lastRaw = (value == "1");
+            button.stable = button.lastRaw;
+        }
+        m_buttons.push_back(button);
+        if (name == "load")
+            m_loadPin = pin;
+        if (name == "load_endstop")
+            m_loadEndstopPin = pin;
+    }
+
+    m_buttonsAvailable = !m_buttons.empty();
+}
+
+void VcrHardwareController::pollHardware() {
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (ButtonMapping &button : m_buttons) {
+        QString value;
+        const QString base = QString("/sys/class/gpio/gpio%1").arg(button.pin);
+        if (!readSysfsValue(base + "/value", value))
+            continue;
+
+        const bool raw = (value == "1");
+        if (raw != button.lastRaw) {
+            button.lastRaw = raw;
+            button.lastChangeMs = now;
+        }
+        if (raw != button.stable && now - button.lastChangeMs >= button.debounceMs) {
+            button.stable = raw;
+            if (raw) {
+                if (button.name == "load")
+                    m_loadSwitchActive = true;
+                else if (button.name == "load_endstop")
+                    m_loadEndstopActive = true;
+
+                if (button.event == "EJECT")
+                    triggerEject();
+                else if (button.event == "LOAD")
+                    triggerLoad();
+                else if (button.event == "LOAD_STOP")
+                    emit actionRequested("LOAD_STOP");
+                else
+                    emit actionRequested(button.event);
+                renderDisplay();
+            } else {
+                if (button.name == "load") {
+                    m_loadSwitchActive = false;
+                    renderDisplay();
+                } else if (button.name == "load_endstop") {
+                    m_loadEndstopActive = false;
+                    renderDisplay();
+                }
+            }
+            emit stateChanged();
+        }
+    }
+}
+
+void VcrHardwareController::initDisplay() {
+    if (!m_displayConfig.value("enabled", true).toBool())
+        return;
+#ifdef Q_OS_LINUX
+    const int bus = m_displayConfig.value("bus", 1).toInt();
+    QString address = m_displayConfig.value("address", "0x3C").toString().trimmed();
+    bool ok = false;
+    int parsed = address.startsWith("0x", Qt::CaseInsensitive)
+                     ? address.mid(2).toInt(&ok, 16)
+                     : address.toInt(&ok, 10);
+    if (!ok)
+        parsed = 0x3C;
+
+    m_i2cFd = ::open(qPrintable(QString("/dev/i2c-%1").arg(bus)), O_RDWR);
+    if (m_i2cFd < 0) {
+        qWarning("[vcr.hardware] SSD1309 I2C bus %d unavailable", bus);
+        return;
+    }
+    if (::ioctl(m_i2cFd, kI2cSlave, parsed) < 0) {
+        qWarning("[vcr.hardware] SSD1309 address 0x%02X unavailable", parsed);
+        ::close(m_i2cFd);
+        m_i2cFd = -1;
+        return;
+    }
+
+    const unsigned char commands[] = {
+        0x00, 0xAE, 0x00, 0xD5, 0x80, 0x00, 0xA8, 0x3F, 0x00, 0xD3, 0x00,
+        0x00, 0x40, 0x00, 0x8D, 0x14, 0x00, 0x20, 0x00, 0x00, 0xA1,
+        0x00, 0xC8, 0x00, 0xDA, 0x12, 0x00, 0x81, 0xCF, 0x00, 0xD9,
+        0xF1, 0x00, 0xDB, 0x40, 0x00, 0xA4, 0x00, 0xA6, 0x00, 0xAF
+    };
+    ::write(m_i2cFd, commands, sizeof(commands));
+
+    m_i2cAddress = parsed;
+    m_displayAvailable = true;
+    renderDisplay();
+#else
+    Q_UNUSED(address);
+#endif
+}
+
+void VcrHardwareController::setPixel(int x, int y, bool on) {
+    if (x < 0 || x >= 128 || y < 0 || y >= 64)
+        return;
+    const int index = x + (y / 8) * 128;
+    const unsigned char bit = 1 << (y & 7);
+    if (on)
+        m_displayBuffer[index] |= bit;
+    else
+        m_displayBuffer[index] &= static_cast<unsigned char>(~bit);
+}
+
+void VcrHardwareController::drawRect(int x, int y, int w, int h, bool on) {
+    if (w <= 0 || h <= 0)
+        return;
+    for (int xx = x; xx < x + w; ++xx) {
+        setPixel(xx, y, on);
+        setPixel(xx, y + h - 1, on);
+    }
+    for (int yy = y; yy < y + h; ++yy) {
+        setPixel(x, yy, on);
+        setPixel(x + w - 1, yy, on);
+    }
+}
+
+void VcrHardwareController::drawFillRect(int x, int y, int w, int h, bool on) {
+    for (int yy = y; yy < y + h; ++yy)
+        for (int xx = x; xx < x + w; ++xx)
+            setPixel(xx, yy, on);
+}
+
+void VcrHardwareController::drawText(int x, int y, const QString &text) {
+    int cursor = x;
+    for (const QChar &ch : text.toUpper()) {
+        QString pattern = kFont3x5.value(ch, kFont3x5.value(' '));
+        for (int row = 0; row < 5; ++row) {
+            for (int col = 0; col < 3; ++col) {
+                const int index = row * 3 + col;
+                if (index < pattern.size() && pattern[index] == '1')
+                    setPixel(cursor + col, y + row, true);
+            }
+        }
+        cursor += 4;
+        if (cursor >= 128)
+            break;
+    }
+}
+
+void VcrHardwareController::clearDisplayBuffer() {
+    std::fill(m_displayBuffer.begin(), m_displayBuffer.end(), 0);
+}
+
+void VcrHardwareController::flushDisplay() {
+#ifdef Q_OS_LINUX
+    if (m_i2cFd < 0)
+        return;
+    for (int page = 0; page < 8; ++page) {
+        unsigned char prefix[4] = {0x00, 0xB0, 0x00, 0x10};
+        prefix[1] = static_cast<unsigned char>(0xB0 + page);
+        ::write(m_i2cFd, prefix, sizeof(prefix));
+        unsigned char packet[129];
+        packet[0] = 0x40;
+        std::memcpy(packet + 1, m_displayBuffer.data() + page * 128, 128);
+        ::write(m_i2cFd, packet, sizeof(packet));
+    }
+#endif
+}
+
+void VcrHardwareController::renderDisplay() {
+    if (!m_displayAvailable)
+        return;
+    clearDisplayBuffer();
+
+    drawText(2, 2, m_playbackState);
+    drawText(62, 2, m_title.left(16));
+
+    const int minutes = m_positionSeconds / 60;
+    const int seconds = m_positionSeconds % 60;
+    drawText(2, 12, QString("%1:%2").arg(minutes, 2, 10, QLatin1Char('0')).arg(seconds, 2, 10, QLatin1Char('0')));
+
+    drawRect(2, 22, 124, 8);
+    if (m_durationSeconds > 0) {
+        const int progress = std::min(122, (m_positionSeconds * 122) / m_durationSeconds);
+        drawFillRect(3, 23, progress, 6, true);
+    }
+
+    drawText(2, 36, m_loadSwitchActive ? "LOAD ON" : "LOAD OFF");
+    drawText(68, 36, m_loadEndstopActive ? "STOP ON" : "STOP OFF");
+
+    if (m_servoSequence == ServoSequence::Eject)
+        drawText(2, 48, "EJECTING");
+    else if (m_servoSequence == ServoSequence::Load)
+        drawText(2, 48, "LOADING");
+
+    flushDisplay();
+}
+
+void VcrHardwareController::setPlaybackState(const QString &state,
+                                             int positionSeconds,
+                                             int durationSeconds,
+                                             const QString &title) {
+    m_playbackState = state;
+    m_positionSeconds = std::max(0, positionSeconds);
+    m_durationSeconds = std::max(0, durationSeconds);
+    if (!title.isEmpty())
+        m_title = title;
+    renderDisplay();
+}
+
+bool VcrHardwareController::initPwmChannel(const QString &chipDir,
+                                           int channel,
+                                           int periodNs,
+                                           QString &channelDir) {
+#ifdef Q_OS_LINUX
+    channelDir = chipDir + QString("/pwm%1").arg(channel);
+    if (!QDir(channelDir).exists())
+        writeSysfsValue(chipDir + "/export", QString::number(channel));
+
+    for (int i = 0; i < 50 && !QDir(channelDir).exists(); ++i)
+        QCoreApplication::processEvents();
+    if (!QDir(channelDir).exists())
+        return false;
+
+    writeSysfsValue(channelDir + "/enable", "0");
+    writeSysfsValue(channelDir + "/duty_cycle", "0");
+    writeSysfsValue(channelDir + "/period", QString::number(periodNs));
+    writeSysfsValue(channelDir + "/enable", "1");
+    return true;
+#else
+    Q_UNUSED(chipDir); Q_UNUSED(channel); Q_UNUSED(periodNs); channelDir.clear();
+    return false;
+#endif
+}
+
+bool VcrHardwareController::setPwmPulse(const QString &channelDir, int pulseUs) {
+    if (channelDir.isEmpty())
+        return false;
+    return writeSysfsValue(channelDir + "/duty_cycle", QString::number(pulseUs * 1000));
+}
+
+void VcrHardwareController::initServos() {
+    if (!m_servosConfig.value("enabled", true).toBool())
+        return;
+#ifdef Q_OS_LINUX
+    const QString chip = m_servosConfig.value("pwm_chip", "pwmchip0").toString();
+    const QString chipDir = "/sys/class/pwm/" + chip;
+    if (!QDir(chipDir).exists())
+        return;
+
+    m_servoPeriodNs = m_servosConfig.value("period_ns", 20000000).toInt();
+    const QVariantMap servo1 = m_servosConfig.value("servo1").toMap();
+    const QVariantMap servo2 = m_servosConfig.value("servo2").toMap();
+    const QVariantMap eject = m_servosConfig.value("eject").toMap();
+
+    m_servo1StopPulseUs = servo1.value("stop_pulse_us", 1480).toInt();
+    m_servo1EjectPulseUs = servo1.value("eject_pulse_us", 1520).toInt();
+    m_servo1LoadPulseUs = servo1.value("load_pulse_us", 1440).toInt();
+    m_servo2ClosedAngle = servo2.value("closed_angle", 170).toInt();
+    m_servo2OpenAngle = servo2.value("open_angle", 10).toInt();
+
+    const int servo1Channel = servo1.value("pwm_channel", 1).toInt();
+    const int servo2Channel = servo2.value("pwm_channel", 0).toInt();
+    m_servosAvailable = initPwmChannel(chipDir, servo1Channel, m_servoPeriodNs, m_servo1Dir)
+                        && initPwmChannel(chipDir, servo2Channel, m_servoPeriodNs, m_servo2Dir);
+    if (!m_servosAvailable)
+        return;
+
+    setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
+    setPwmPulse(m_servo2Dir, 500 + (m_servo2ClosedAngle * 1900 / 180));
+#else
+    Q_UNUSED(m_servoPeriodNs);
+#endif
+}
+
+void VcrHardwareController::triggerLoad() {
+    if (!m_servosAvailable)
+        return;
+    if (m_loadEndstopActive) {
+        qInfo("[vcr.hardware] LOAD ignored: LOAD_STOP is active");
+        return;
+    }
+    if (m_servoSequence != ServoSequence::None) {
+        qInfo("[vcr.hardware] LOAD ignored: another servo sequence is active");
+        return;
+    }
+
+    m_servoSequence = ServoSequence::Load;
+    m_servoStartedMs = QDateTime::currentMSecsSinceEpoch();
+    m_servoPhase = 0;
+    setPwmPulse(m_servo1Dir, m_servo1LoadPulseUs);
+    renderDisplay();
+}
+
+void VcrHardwareController::triggerEject() {
+    if (!m_servosAvailable)
+        return;
+    if (!m_loadSwitchActive || !m_loadEndstopActive) {
+        qInfo("[vcr.hardware] EJECT ignored: LOAD=%d LOAD_STOP=%d",
+              m_loadSwitchActive ? 1 : 0, m_loadEndstopActive ? 1 : 0);
+        return;
+    }
+    if (m_servoSequence != ServoSequence::None) {
+        qInfo("[vcr.hardware] EJECT ignored: another servo sequence is active");
+        return;
+    }
+
+    m_servoSequence = ServoSequence::Eject;
+    m_servoStartedMs = QDateTime::currentMSecsSinceEpoch();
+    m_servoPhaseMs = m_servoStartedMs;
+    m_servoPhase = 0;
+    setPwmPulse(m_servo2Dir, 500 + (m_servo2OpenAngle * 1900 / 180));
+    emit actionRequested("EJECT_STARTED");
+    renderDisplay();
+}
+
+void VcrHardwareController::advanceServoSequence() {
+    if (m_servoSequence == ServoSequence::None)
+        return;
+
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_servoSequence == ServoSequence::Load) {
+        if (m_loadEndstopActive || now - m_servoStartedMs >= 10000) {
+            setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
+            m_servoSequence = ServoSequence::None;
+            emit actionRequested("LOAD_STOPPED");
+            renderDisplay();
+        }
+        return;
+    }
+
+    if (m_servoPhase == 0 && now - m_servoPhaseMs >= 500) {
+        setPwmPulse(m_servo1Dir, m_servo1EjectPulseUs);
+        m_servoPhase = 1;
+    }
+    if (m_servoPhase == 1 && (!m_loadSwitchActive || now - m_servoStartedMs >= 1500)) {
+        setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
+        m_servoPhase = 2;
+        m_servoPhaseMs = now;
+    }
+    if (m_servoPhase >= 2 && now - m_servoPhaseMs >= 1500) {
+        setPwmPulse(m_servo2Dir, 500 + (m_servo2ClosedAngle * 1900 / 180));
+        m_servoSequence = ServoSequence::None;
+        emit actionRequested("EJECT_COMPLETE");
+        renderDisplay();
+    }
+}
+
+void VcrHardwareController::initRemote() {
+    if (!m_remoteConfig.value("enabled", true).toBool())
+        return;
+    m_remoteName = m_remoteConfig.value("name", "VCR_REMOTE").toString();
+    m_remoteChannel = m_remoteConfig.value("channel", 1).toInt();
+    m_remoteAvailable = true;
+    discoverRemoteAddress();
+}
+
+void VcrHardwareController::discoverRemoteAddress() {
+#ifdef VCR_BLUETOOTH_AVAILABLE
+    QProcess process;
+    process.start("bluetoothctl", {"paired-devices"});
+    if (!process.waitForFinished(3000))
+        return;
+    const QString output = QString::fromUtf8(process.readAllStandardOutput());
+    for (const QString &line : output.split(QRegularExpression("\\r?\\n"))) {
+        if (!line.contains(m_remoteName, Qt::CaseInsensitive))
+            continue;
+        const QStringList fields = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+        if (fields.size() >= 2) {
+            m_remoteAddress = fields.at(1);
+            qInfo("[vcr.remote] found %s at %s", qPrintable(m_remoteName), qPrintable(m_remoteAddress));
+            connectRemote();
+            return;
+        }
+    }
+#endif
+}
+
+void VcrHardwareController::connectRemote() {
+#ifdef VCR_BLUETOOTH_AVAILABLE
+    if (m_remoteAddress.isEmpty() || m_remoteSocket >= 0)
+        return;
+
+    m_remoteSocket = ::socket(AF_BLUETOOTH, SOCK_STREAM, BTPROTO_RFCOMM);
+    if (m_remoteSocket < 0)
+        return;
+
+    ::fcntl(m_remoteSocket, F_SETFL, O_NONBLOCK);
+    sockaddr_rc address{};
+    address.rc_family = AF_BLUETOOTH;
+    address.rc_channel = static_cast<uchar>(m_remoteChannel);
+    str2ba(qPrintable(m_remoteAddress), &address.rc_bdaddr);
+
+    if (::connect(m_remoteSocket, reinterpret_cast<sockaddr *>(&address), sizeof(address)) < 0) {
+        if (errno != EINPROGRESS && errno != EAGAIN) {
+            ::close(m_remoteSocket);
+            m_remoteSocket = -1;
+        }
+    }
+#else
+    Q_UNUSED(m_remoteChannel);
+#endif
+}
+
+void VcrHardwareController::readRemoteSocket() {
+#ifdef VCR_BLUETOOTH_AVAILABLE
+    if (m_remoteSocket < 0)
+        return;
+
+    char buffer[512];
+    const ssize_t count = ::recv(m_remoteSocket, buffer, sizeof(buffer) - 1, 0);
+    if (count > 0) {
+        buffer[count] = '\0';
+        m_remoteRxBuffer += QString::fromUtf8(buffer);
+        m_remoteRxBuffer.replace("\r", "\n");
+
+        while (m_remoteRxBuffer.contains('\n')) {
+            const int pos = m_remoteRxBuffer.indexOf('\n');
+            QString event = m_remoteRxBuffer.left(pos).trimmed().toUpper();
+            m_remoteRxBuffer.remove(0, pos + 1);
+            if (event.isEmpty() || event == "HEARTBEAT")
+                continue;
+            emit actionRequested(event);
+        }
+    } else if (count == 0) {
+        closeRemote();
+    }
+#endif
+}
+
+void VcrHardwareController::closeRemote() {
+#ifdef VCR_BLUETOOTH_AVAILABLE
+    if (m_remoteSocket >= 0) {
+        ::close(m_remoteSocket);
+        m_remoteSocket = -1;
+    }
+    m_remoteRxBuffer.clear();
+#endif
+}
+
+void VcrHardwareController::pollRemote() {
+    if (!m_remoteAvailable)
+        return;
+#ifdef VCR_BLUETOOTH_AVAILABLE
+    if (m_remoteAddress.isEmpty()) {
+        discoverRemoteAddress();
+        return;
+    }
+    if (m_remoteSocket < 0) {
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (now - m_lastRemoteReconnectMs >= 15000) {
+            m_lastRemoteReconnectMs = now;
+            connectRemote();
+        }
+    } else {
+        readRemoteSocket();
+    }
+#else
+    Q_UNUSED(m_lastRemoteReconnectMs);
+#endif
+}

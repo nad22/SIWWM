@@ -1,6 +1,14 @@
 <img src="https://github.com/user-attachments/assets/73c3e46f-a74a-4d96-9c4f-ae30f28378be" />
 
-# 240-MP
+# SIWWM
+
+This fork integrates physical VCR hardware for the Raspberry Pi: GPIO buttons, SSD1309 OLED display, load/eject servos, ESP32 Bluetooth remote input, and the existing PN532/PCSC NFC reader module. Kodi and LibreELEC service code are not used by this application.
+
+See `config/vcr-hardware.json` for the Raspberry Pi hardware mapping. Hardware access is implemented by `src/hardware/VcrHardwareController.cpp` and is exposed to the Qt/QML application as `vcrHardware`.
+
+---
+
+# 240-MP (upstream base)
 
 240-MP is a retro VCR style frontend to play content on [Raspberry Pi](https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing) (preferably hooked up to a CRT TV), Steam OS (and other Linux x86_64 distros) or MacOS (ARM).
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(240mp VERSION 1.0 LANGUAGES CXX)
+project(siwwm VERSION 1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,6 +70,7 @@ add_executable(240mp
     src/util/FontconfigOverride.cpp
     src/input/InputManager.cpp
     src/input/IdleTracker.cpp
+    src/hardware/VcrHardwareController.cpp
     src/update/UpdateManager.cpp
     $<$<BOOL:${APPLE}>:src/util/MacosUtils.mm>
 )
@@ -179,6 +180,7 @@ else()
         "${CMAKE_SOURCE_DIR}/modules"
         "${CMAKE_SOURCE_DIR}/assets"
         "${CMAKE_SOURCE_DIR}/scripts"
+        "${CMAKE_SOURCE_DIR}/config"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/240mp"
         COMPONENT Runtime)
 endif()

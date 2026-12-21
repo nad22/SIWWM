@@ -26,6 +26,7 @@
 #include "player/MpvController.h"
 #include "input/InputManager.h"
 #include "input/IdleTracker.h"
+#include "hardware/VcrHardwareController.h"
 #include "update/UpdateManager.h"
 #include "util/ExecPath.h"
 #include "util/DisplayHandoff.h"
@@ -73,7 +74,7 @@ extern "C" void mp240HandleTerm(int) { g_termRequested = 1; }
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
-    app.setApplicationName("240-MP");
+    app.setApplicationName("SIWWM");
     app.setApplicationVersion(QStringLiteral(APP_VERSION));
 
     // Hide cursor — 240-MP is keyboard/gamepad-only so the cursor serves no
@@ -161,6 +162,7 @@ int main(int argc, char *argv[]) {
     ScriptsBackend      scriptsBackend(appRoot, dataRoot, &displayHandoff);
     MpvController       mpvController(appRoot, dataRoot, &appCore, &displayHandoff);
     InputManager        inputManager(dataRoot, &appCore);
+    VcrHardwareController vcrHardware(appRoot, dataRoot);
     IdleTracker         idleTracker(60);   // disabled until Main.qml applies the saved setting
     UpdateManager       updateManager(appRoot, dataRoot);
 
@@ -172,6 +174,37 @@ int main(int argc, char *argv[]) {
     // gamepad actions bypass QML and drive mpv directly over IPC.
     QObject::connect(&inputManager, &InputManager::mpvKeyRequested,
                      &mpvController, &MpvController::sendKey);
+
+    QObject::connect(&mpvController, &MpvController::positionChanged,
+                     &vcrHardware, [&vcrHardware, &mpvController](int position) {
+                         vcrHardware.setPlaybackState("PLAY", position / 1000,
+                                                      mpvController.duration() / 1000,
+                                                      QStringLiteral("SIWWM"));
+                     });
+    QObject::connect(&mpvController, &MpvController::durationChanged,
+                     &vcrHardware, [&vcrHardware, &mpvController](int duration) {
+                         vcrHardware.setPlaybackState("PLAY", mpvController.position() / 1000,
+                                                      duration / 1000,
+                                                      QStringLiteral("SIWWM"));
+                     });
+    QObject::connect(&mpvController, &MpvController::playbackEnded,
+                     &vcrHardware, [&vcrHardware](int, int, const QString &) {
+                         vcrHardware.setPlaybackState("STOP", 0, 0, QStringLiteral("SIWWM"));
+                     });
+
+    QObject::connect(&vcrHardware, &VcrHardwareController::actionRequested,
+                     &mpvController, [&inputManager, &mpvController](const QString &action) {
+                         const QString event = action.trimmed().toUpper();
+                         if (event == "STOP" || event == "EJECT_COMPLETE") {
+                             mpvController.stop();
+                         } else if (event == "RESET") {
+                             mpvController.stop();
+                         } else if (event == "TIME_TOGGLE") {
+                             // OLED clock/time mode is handled locally by the hardware controller.
+                         } else {
+                             inputManager.triggerAction(event);
+                         }
+                     });
 
     // Each module backend is wired in one call: stored for action routing, exposed to QML
     // under its context-property name, and its optional signals/slots connected by
@@ -191,6 +224,7 @@ int main(int argc, char *argv[]) {
     ctx->setContextProperty("appCore",       &appCore);
     ctx->setContextProperty("mpvController", &mpvController);
     ctx->setContextProperty("inputManager",  &inputManager);
+    ctx->setContextProperty("vcrHardware",   &vcrHardware);
     ctx->setContextProperty("updateManager", &updateManager);
 #ifdef Q_OS_MAC
     // Target display geometry in Qt coordinates (top-left origin), so the QML

@@ -620,6 +620,46 @@ void InputManager::handleAxis(SDL_JoystickID which, Uint8 axis, Sint16 value) {
         pressAction(now < 0 ? it->first : it->second);
 }
 
+void InputManager::triggerAction(const QString &name) {
+    const QString action = name.trimmed().toUpper();
+    bool ok = false;
+
+    if (action == "PLAY" || action == "PLAY_PAUSE") {
+        pressAction(Action::PlayPause);
+    } else if (action == "UP") {
+        pressAction(Action::Up);
+    } else if (action == "DOWN") {
+        pressAction(Action::Down);
+    } else if (action == "LEFT") {
+        pressAction(Action::Left);
+    } else if (action == "RIGHT") {
+        pressAction(Action::Right);
+    } else if (action == "OK" || action == "SELECT") {
+        pressAction(Action::Select);
+    } else if (action == "BACK") {
+        pressAction(Action::Back);
+    } else {
+        if (action.startsWith("SEEK:")) {
+            const QString seconds = action.mid(5);
+            emit mpvKeyRequested(action == "SEEK:+10" ? "RIGHT" : "LEFT");
+        } else if (action == "FF") {
+            emit mpvKeyRequested("FORWARD");
+        } else if (action == "RW") {
+            emit mpvKeyRequested("REWIND");
+        } else if (action == "NEXT") {
+            emit mpvKeyRequested("NEXT");
+        } else if (action == "PREV") {
+            emit mpvKeyRequested("PREV");
+        } else if (action == "GO_START") {
+            emit mpvKeyRequested("HOME");
+        } else if (action == "STOP") {
+            emit mpvKeyRequested("STOP");
+        }
+    }
+
+    Q_UNUSED(ok);
+}
+
 void InputManager::pressAction(Action a) {
     if (a == Action::None)
         return;

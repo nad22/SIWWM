@@ -1,0 +1,143 @@
+#pragma once
+
+#include <QObject>
+#include <QTimer>
+#include <QVariantMap>
+#include <QString>
+#include <QHash>
+
+#include <vector>
+
+class VcrHardwareController : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available NOTIFY stateChanged)
+    Q_PROPERTY(bool buttonsAvailable READ buttonsAvailable NOTIFY stateChanged)
+    Q_PROPERTY(bool displayAvailable READ displayAvailable NOTIFY stateChanged)
+    Q_PROPERTY(bool servosAvailable READ servosAvailable NOTIFY stateChanged)
+    Q_PROPERTY(bool remoteAvailable READ remoteAvailable NOTIFY stateChanged)
+    Q_PROPERTY(bool loadSwitchActive READ loadSwitchActive NOTIFY stateChanged)
+    Q_PROPERTY(bool loadEndstopActive READ loadEndstopActive NOTIFY stateChanged)
+
+public:
+    struct ButtonMapping {
+        QString name;
+        int pin = -1;
+        QString event;
+        int debounceMs = 50;
+        bool lastRaw = true;
+        bool stable = true;
+        qint64 lastChangeMs = 0;
+    };
+
+    explicit VcrHardwareController(const QString &appRoot,
+                                   const QString &dataRoot,
+                                   QObject *parent = nullptr);
+    ~VcrHardwareController() override;
+
+    bool available() const { return m_buttonsAvailable || m_displayAvailable || m_servosAvailable || m_remoteAvailable; }
+    bool buttonsAvailable() const { return m_buttonsAvailable; }
+    bool displayAvailable() const { return m_displayAvailable; }
+    bool servosAvailable() const { return m_servosAvailable; }
+    bool remoteAvailable() const { return m_remoteAvailable; }
+    bool loadSwitchActive() const { return m_loadSwitchActive; }
+    bool loadEndstopActive() const { return m_loadEndstopActive; }
+
+    Q_INVOKABLE void setPlaybackState(const QString &state,
+                                      int positionSeconds,
+                                      int durationSeconds,
+                                      const QString &title);
+    Q_INVOKABLE void triggerLoad();
+    Q_INVOKABLE void triggerEject();
+
+signals:
+    void stateChanged();
+    void actionRequested(const QString &action);
+
+private slots:
+    void pollHardware();
+    void pollRemote();
+    void advanceServoSequence();
+
+private:
+    void loadConfig();
+    void initButtons();
+    void initDisplay();
+    void initServos();
+    void initRemote();
+
+    bool readSysfsValue(const QString &path, QString &value) const;
+    bool writeSysfsValue(const QString &path, const QString &value) const;
+    bool exportGpio(int pin);
+
+    bool initPwmChannel(const QString &chipDir,
+                        int channel,
+                        int periodNs,
+                        QString &channelDir);
+    bool setPwmPulse(const QString &channelDir, int pulseUs);
+
+    void renderDisplay();
+    void clearDisplayBuffer();
+    void drawText(int x, int y, const QString &text);
+    void setPixel(int x, int y, bool on = true);
+    void drawRect(int x, int y, int w, int h, bool on = true);
+    void drawFillRect(int x, int y, int w, int h, bool on = true);
+    void flushDisplay();
+
+    void discoverRemoteAddress();
+    void connectRemote();
+    void readRemoteSocket();
+    void closeRemote();
+
+    QString m_appRoot;
+    QString m_dataRoot;
+    QVariantMap m_buttonsConfig;
+    QVariantMap m_displayConfig;
+    QVariantMap m_servosConfig;
+    QVariantMap m_remoteConfig;
+
+    QTimer m_pollTimer;
+    QTimer m_remoteTimer;
+    QTimer m_servoTimer;
+
+    std::vector<ButtonMapping> m_buttons;
+    bool m_buttonsAvailable = false;
+
+    int m_i2cFd = -1;
+    int m_i2cAddress = 0x3C;
+    bool m_displayAvailable = false;
+    std::vector<unsigned char> m_displayBuffer;
+
+    bool m_servosAvailable = false;
+    QString m_servo1Dir;
+    QString m_servo2Dir;
+    int m_servoPeriodNs = 20000000;
+    int m_servo1StopPulseUs = 1480;
+    int m_servo1EjectPulseUs = 1520;
+    int m_servo1LoadPulseUs = 1440;
+    int m_servo2ClosedAngle = 170;
+    int m_servo2OpenAngle = 10;
+
+    enum class ServoSequence { None, Load, Eject };
+    ServoSequence m_servoSequence = ServoSequence::None;
+    qint64 m_servoStartedMs = 0;
+    qint64 m_servoPhaseMs = 0;
+    int m_servoPhase = 0;
+
+    bool m_loadSwitchActive = false;
+    bool m_loadEndstopActive = false;
+    int m_loadPin = 6;
+    int m_loadEndstopPin = 0;
+
+    bool m_remoteAvailable = false;
+    QString m_remoteName = "VCR_REMOTE";
+    QString m_remoteAddress;
+    int m_remoteChannel = 1;
+    int m_remoteSocket = -1;
+    QString m_remoteRxBuffer;
+    qint64 m_lastRemoteReconnectMs = 0;
+
+    QString m_playbackState = "STOP";
+    int m_positionSeconds = 0;
+    int m_durationSeconds = 0;
+    QString m_title = "SIWWM";
+};

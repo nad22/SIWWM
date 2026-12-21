@@ -8,7 +8,7 @@
       "key": "enabled",
       "label": "Enabled",
       "type": "toggle",
-      "default": "OFF"
+      "default": "ON"
     },
     {
       "key": "tags_directory",

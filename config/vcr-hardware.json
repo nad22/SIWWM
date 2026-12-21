@@ -1,0 +1,44 @@
+{
+  "buttons": {
+    "enabled": true,
+    "pins": {
+      "play_pause": 27,
+      "stop": 17,
+      "ff": 23,
+      "rw": 22,
+      "next": 25,
+      "prev": 24,
+      "go_start": 26,
+      "eject": 5,
+      "load": 6,
+      "load_endstop": 0,
+      "reset": 16,
+      "time_toggle": 20
+    }
+  },
+  "display": {
+    "enabled": true,
+    "bus": 1,
+    "address": "0x3C"
+  },
+  "servos": {
+    "enabled": true,
+    "pwm_chip": "pwmchip0",
+    "servo1": {
+      "pwm_channel": 1,
+      "stop_pulse_us": 1480,
+      "eject_pulse_us": 1520,
+      "load_pulse_us": 1440
+    },
+    "servo2": {
+      "pwm_channel": 0,
+      "closed_angle": 170,
+      "open_angle": 10
+    }
+  },
+  "remote": {
+    "enabled": true,
+    "name": "VCR_REMOTE",
+    "channel": 1
+  }
+}

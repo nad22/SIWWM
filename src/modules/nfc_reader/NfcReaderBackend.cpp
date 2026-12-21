@@ -71,7 +71,7 @@ static QString handoffModuleForRef(const QString &ref) {
 }
 // Must track the "enabled" toggle's default in modules/nfc_reader/manifest.json,
 // which is what AppCore falls back to when config.json has no value yet.
-static constexpr bool kManifestEnabledDefault = false;
+static constexpr bool kManifestEnabledDefault = true;
 
 // ---------------------------------------------------------------------------
 // NfcPollWorker — lives on its own QThread; owns the drivers and all device I/O.

@@ -56,6 +56,9 @@ public:
     // default key). Synthesized gamepad key events keep flowing to QML so a
     // pad's Back button can still cancel the overlay.
     Q_INVOKABLE void setRemapCapture(bool active);
+    // Hardware-controller entry point: accepts the same canonical names used by
+    // physical GPIO buttons and the ESP32 remote (PLAY_PAUSE, STOP, FF, ...).
+    Q_INVOKABLE void triggerAction(const QString &name);
 
 signals:
     void gamepadConnectedChanged();
