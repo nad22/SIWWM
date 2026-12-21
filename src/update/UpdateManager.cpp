@@ -16,7 +16,7 @@
 namespace {
 
 const QString kDefaultFeedUrl =
-    QStringLiteral("https://api.github.com/repos/anthonycaccese/240-mp/releases/latest");
+    QStringLiteral("https://api.github.com/repos/nad22/SIWWM/releases/latest");
 
 // Release asset this build looks for. On Linux the artifact depends on CPU arch:
 // arm64 (Raspberry Pi) ships a tarball the launcher swaps into /opt; x86_64
@@ -49,7 +49,7 @@ QNetworkRequest githubRequest(const QUrl &url) {
     QNetworkRequest req(url);
     // GitHub's API rejects requests without a User-Agent.
     req.setRawHeader("User-Agent",
-                     QStringLiteral("240-MP/%1").arg(QCoreApplication::applicationVersion()).toUtf8());
+                     QStringLiteral("SIWWM/%1").arg(QCoreApplication::applicationVersion()).toUtf8());
     req.setRawHeader("Accept", "application/vnd.github+json");
     req.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
     return req;
@@ -134,7 +134,7 @@ void UpdateManager::evaluateApplyCapability() {
             m_applyHint = QStringLiteral("Running as an AppImage from a read-only "
                                          "location — download the latest .AppImage "
                                          "from the Releases page to update:\n"
-                                         "github.com/anthonycaccese/240-mp/releases/latest");
+                                         "github.com/nad22/SIWWM/releases/latest");
         }
         return;
     }
@@ -143,7 +143,7 @@ void UpdateManager::evaluateApplyCapability() {
     // updates (see scripts/install.sh). Older installs must re-run the installer
     // once; non-standard installs (dev builds, custom prefixes) are not managed.
     const bool standardInstall =
-        QCoreApplication::applicationDirPath() == QStringLiteral("/opt/240mp/bin");
+        QCoreApplication::applicationDirPath() == QStringLiteral("/opt/siwwm/bin");
     if (!standardInstall) {
         m_canApply = false;
         m_applyHint = QStringLiteral("Not a standard install — update manually.");
@@ -151,7 +151,7 @@ void UpdateManager::evaluateApplyCapability() {
         m_canApply = false;
         m_applyHint = QStringLiteral("This install predates in-app updates. Re-run the "
                                      "installer once:\nbash <(curl -fsSL https://github.com/"
-                                     "anthonycaccese/240-mp/releases/latest/download/install.sh)");
+                                     "nad22/SIWWM/releases/latest/download/install.sh)");
     } else {
         m_canApply = true;
     }

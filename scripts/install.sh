@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────────────────────
-# 240-MP installer for Raspberry Pi OS Trixie (arm64)
+# SIWWM installer for Raspberry Pi OS Trixie (arm64)
 #
 # Usage:
 #   bash install.sh             # install latest release
@@ -8,10 +8,10 @@
 # ──────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
-REPO="anthonycaccese/240-mp"          # ← update before first release
-INSTALL_DIR="/opt/240mp"
-LAUNCHER="/usr/local/bin/240mp"
-SYSTEMD_SERVICE="/etc/systemd/system/240mp.service"
+REPO="nad22/SIWWM"
+INSTALL_DIR="/opt/siwwm"
+LAUNCHER="/usr/local/bin/siwwm"
+SYSTEMD_SERVICE="/etc/systemd/system/siwwm.service"
 
 # ── Resolve version ────────────────────────────────────────────────────────────
 VERSION="${1:-latest}"
@@ -21,9 +21,9 @@ if [ "$VERSION" = "latest" ]; then
         "https://api.github.com/repos/${REPO}/releases/latest" \
         | python3 -c "import sys, json; print(json.load(sys.stdin)['tag_name'])")
 fi
-echo "Installing 240-MP ${VERSION}"
+echo "Installing SIWWM ${VERSION}"
 
-TARBALL="240-MP-${VERSION}-linux-arm64.tar.gz"
+TARBALL="SIWWM-${VERSION}-linux-arm64.tar.gz"
 DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${VERSION}/${TARBALL}"
 
 # ── Verify architecture ────────────────────────────────────────────────────────
@@ -50,16 +50,18 @@ sudo apt-get install -y \
     qml6-module-qtquick-effects \
     libsdl2-2.0-0 \
     libpcsclite1 \
+    bluez \
+    i2c-tools \
     mpv
 
 # ── udev rule: allow tty group to open /dev/tty0 for VT switching ─────────────
 echo 'KERNEL=="tty0", GROUP="tty", MODE="0620"' \
-    | sudo tee /etc/udev/rules.d/99-240mp-tty.rules > /dev/null
+    | sudo tee /etc/udev/rules.d/99-siwwm-tty.rules > /dev/null
 sudo udevadm control --reload-rules
 sudo udevadm trigger /dev/tty0
 
 # ── Choose install owner ──────────────────────────────────────────────────────
-# Asked up front so the extract step can hand /opt/240mp to the user the app
+# Asked up front so the extract step can hand /opt/siwwm to the user the app
 # will run as — the launcher applies in-app staged updates there without root.
 echo ""
 read -r -p "Install systemd autostart service? [y/N] " AUTOSTART_REPLY
@@ -79,6 +81,8 @@ curl -fsSL -o "${TMP_DIR}/${TARBALL}" "${DOWNLOAD_URL}"
 
 # ── Extract to install directory ───────────────────────────────────────────────
 # Tarball structure: usr/local/bin/240mp + usr/local/share/240mp/...
+# The binary remains 240mp for upstream build compatibility; SIWWM is the
+# installed application name and data/service namespace.
 # We strip the usr/local prefix and place files directly in $INSTALL_DIR.
 echo "Extracting to ${INSTALL_DIR}..."
 sudo mkdir -p "${INSTALL_DIR}"
@@ -93,9 +97,9 @@ sudo chown -R "${OWNER_USER}:" "${INSTALL_DIR}"
 echo "Creating launcher at ${LAUNCHER}..."
 sudo tee "${LAUNCHER}" > /dev/null << 'LAUNCHER_SCRIPT'
 #!/usr/bin/env bash
-# 240-MP launcher — applies staged in-app updates, then auto-detects the
+# SIWWM launcher — applies staged in-app updates, then auto-detects the
 # display platform and execs the binary.
-INSTALL_DIR="/opt/240mp"
+INSTALL_DIR="/opt/siwwm"
 
 # Tells the app this launcher knows how to apply staged updates; the in-app
 # updater refuses to stage anything without it (older installs must re-run
@@ -109,7 +113,7 @@ export MP240_LAUNCHER_API=1
 # autostart service (which relaunches through this script on exit code 11 —
 # see 240mp-stop). Mirror any DATA_ROOT override into the app's environment
 # (e.g. the systemd unit) or this block won't find the staging directory.
-UPDATES_DIR="${DATA_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/240-MP}/updates"
+UPDATES_DIR="${DATA_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/SIWWM}/updates"
 
 # Crash recovery: a previous apply died between the child renames below.
 if [ ! -x "$INSTALL_DIR/bin/240mp" ] && [ -x "$INSTALL_DIR/.new/bin/240mp" ]; then
@@ -176,7 +180,7 @@ else
         done
     fi
     if [ -n "$KMS_CARD" ] && [ -e "/dev/dri/$KMS_CARD" ]; then
-        KMS_CONF="${XDG_RUNTIME_DIR:-/tmp}/240mp-kms.json"
+        KMS_CONF="${XDG_RUNTIME_DIR:-/tmp}/siwwm-kms.json"
         printf '{ "device": "/dev/dri/%s" }\n' "$KMS_CARD" > "$KMS_CONF"
         export QT_QPA_EGLFS_KMS_CONFIG="$KMS_CONF"
     fi
@@ -194,25 +198,25 @@ sudo chmod +x "${LAUNCHER}"
 if [[ "${AUTOSTART_REPLY}" =~ ^[Yy]$ ]]; then
     sudo tee "${SYSTEMD_SERVICE}" > /dev/null << UNIT
 [Unit]
-Description=240-MP Media Player
+Description=SIWWM Media Player
 After=multi-user.target sound.target
 
 [Service]
 Type=simple
 User=${SERVICE_USER}
-SupplementaryGroups=tty video input
+SupplementaryGroups=tty video input i2c gpio dialout bluetooth
 AmbientCapabilities=CAP_SYS_TTY_CONFIG
 Environment=QT_QPA_PLATFORM=eglfs
 Environment=QT_QPA_EGLFS_ALWAYS_SET_MODE=1
 Environment=QT_QPA_EGLFS_KMS_ATOMIC=1
 Environment=QML2_IMPORT_PATH=/usr/lib/aarch64-linux-gnu/qt6/qml
 Environment=MP240_AUTOSTART=1
-ExecStartPre=+-/usr/bin/systemctl stop 240mp-terminal.service
+ExecStartPre=+-/usr/bin/systemctl stop siwwm-terminal.service
 ExecStart=${LAUNCHER}
 Restart=on-failure
 RestartSec=5s
 RestartPreventExitStatus=10 12
-ExecStopPost=+/usr/local/bin/240mp-stop
+ExecStopPost=+/usr/local/bin/siwwm-stop
 StandardOutput=journal
 StandardError=journal
 
@@ -229,11 +233,11 @@ UNIT
     # Exit 11 is "Apply & Restart" from the in-app updater (views/Update.qml):
     # do nothing here — it's a failure status, so Restart=on-failure relaunches
     # through the launcher, which applies the staged update before exec.
-    sudo tee /usr/local/bin/240mp-stop > /dev/null << 'STOP_HELPER'
+    sudo tee /usr/local/bin/siwwm-stop > /dev/null << 'STOP_HELPER'
 #!/usr/bin/env bash
-# Called by 240mp.service ExecStopPost. systemd sets $EXIT_STATUS to the app's exit code.
+# Called by siwwm.service ExecStopPost. systemd sets $EXIT_STATUS to the app's exit code.
 if [ "${EXIT_STATUS:-}" = "10" ]; then
-    systemctl start 240mp-terminal.service
+    systemctl start siwwm-terminal.service
 elif [ "${EXIT_STATUS:-}" = "11" ]; then
     :   # in-app update restart — Restart=on-failure brings the app back up
 elif [ "${EXIT_STATUS:-}" = "12" ]; then
@@ -242,14 +246,14 @@ else
     systemctl poweroff
 fi
 STOP_HELPER
-    sudo chmod +x /usr/local/bin/240mp-stop
+    sudo chmod +x /usr/local/bin/siwwm-stop
 
     # On-demand login shell for "Exit to Terminal". Not enabled (no boot race with
-    # 240mp.service); getty@tty1 stays masked. Started only by 240mp-stop, and
-    # stopped again by 240mp.service's ExecStartPre when the app comes back.
-    sudo tee /etc/systemd/system/240mp-terminal.service > /dev/null << 'TERMINAL_UNIT'
+    # siwwm.service; getty@tty1 stays masked. Started only by siwwm-stop, and
+    # stopped again by siwwm.service's ExecStartPre when the app comes back.
+    sudo tee /etc/systemd/system/siwwm-terminal.service > /dev/null << 'TERMINAL_UNIT'
 [Unit]
-Description=240-MP exit-to-terminal login shell
+Description=SIWWM exit-to-terminal login shell
 
 [Service]
 Type=idle
@@ -265,11 +269,11 @@ TERMINAL_UNIT
 
     sudo systemctl mask getty@tty1.service autovt@.service
     sudo systemctl daemon-reload
-    sudo systemctl enable 240mp.service
+    sudo systemctl enable siwwm.service
     echo "Service installed and enabled."
-    echo "Start now with: sudo systemctl start 240mp"
+    echo "Start now with: sudo systemctl start siwwm"
 fi
 
 echo ""
-echo "240-MP ${VERSION} installed successfully."
-echo "Run: 240mp"
+echo "SIWWM ${VERSION} installed successfully."
+echo "Run: siwwm"

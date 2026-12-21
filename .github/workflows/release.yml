@@ -189,13 +189,13 @@ jobs:
       - name: Create tarball
         run: |
           cd "${GITHUB_WORKSPACE}/install"
-          tar -czf "${GITHUB_WORKSPACE}/240-MP-${{ github.ref_name }}-linux-arm64.tar.gz" .
+          tar -czf "${GITHUB_WORKSPACE}/SIWWM-${{ github.ref_name }}-linux-arm64.tar.gz" .
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4.6.2
         with:
           name: tarball-linux-arm64
-          path: "240-MP-*-linux-arm64.tar.gz"
+          path: "SIWWM-*-linux-arm64.tar.gz"
           if-no-files-found: error
 
   # ──────────────────────────────────────────────────────────────────────────────

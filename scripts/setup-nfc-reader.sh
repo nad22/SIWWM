@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ──────────────────────────────────────────────────────────────────────────────
-# 240-MP NFC Reader Setup — grants access to supported NFC readers on Linux
+# SIWWM NFC Reader Setup — grants access to supported NFC readers on Linux
 #
 # Two independent paths, because the two reader families need entirely
 # different things from the OS:
@@ -18,7 +18,7 @@
 #   bash scripts/setup-nfc-reader.sh
 #
 # Or standalone, without cloning:
-#   bash <(curl -fsSL https://github.com/anthonycaccese/240-mp/releases/latest/download/setup-nfc-reader.sh)
+#   bash <(curl -fsSL https://github.com/nad22/SIWWM/releases/latest/download/setup-nfc-reader.sh)
 #
 # Pass a username to authorize (defaults to the invoking user):
 #   bash scripts/setup-nfc-reader.sh pi
@@ -33,7 +33,7 @@ set -euo pipefail
 # rules and group membership apply to the account that will actually run 240-MP.
 AUTHORIZED_USER="${1:-${SUDO_USER:-$USER}}"
 
-UDEV_RULE=/etc/udev/rules.d/99-240mp-nfc.rules
+UDEV_RULE=/etc/udev/rules.d/99-siwwm-nfc.rules
 NEEDS_RELOGIN=0
 
 if [[ "$(uname -s)" != "Linux" ]]; then
@@ -105,10 +105,10 @@ if [[ "${SKIP_PN532:-0}" != "1" ]]; then
 
     # Both TAG+="uaccess" and a group are set, because neither covers every case:
     # uaccess grants an ACL to the user logged in at the seat (a SteamOS or Pi
-    # desktop session), but 240-MP can also run headless from 240mp.service,
+    # desktop session), but SIWWM can also run headless from siwwm.service,
     # which has no seat and so gets no ACL — that case needs the group.
     {
-        echo '# 240-MP: PN532 USB NFC readers (USB-serial bridge chips).'
+        echo '# SIWWM: PN532 USB NFC readers (USB-serial bridge chips).'
         echo '# uaccess covers a desktop session; the group covers headless/systemd runs.'
         # vid:pid pairs of the USB-serial bridges PN532 modules are built on.
         # Kept in sync with kAllowedVidPids in src/modules/nfc_reader/SerialPort.cpp.
