@@ -173,6 +173,12 @@ FocusScope {
         items.push({ type: "section", label: "Application" })
         items.push({
             type: "submenu",
+            key: "vcr_hardware",
+            label: "VCR Hardware",
+            moduleId: ""
+        })
+        items.push({
+            type: "submenu",
             key: "remap_controls",
             label: "Controls",
             moduleId: ""
@@ -324,6 +330,8 @@ FocusScope {
             if (row && row.type === "submenu") {
                 if (row.key === "software_update")
                     settingsRoot.navigateTo("views/Update.qml", {}, { currentIndex: settingsList.currentIndex })
+                else if (row.key === "vcr_hardware")
+                    settingsRoot.navigateTo("views/VcrHardwareSettings.qml", {}, { currentIndex: settingsList.currentIndex })
                 else if (row.key === "remap_controls")
                     settingsRoot.navigateTo("views/RemapControls.qml", {}, { currentIndex: settingsList.currentIndex })
                 else

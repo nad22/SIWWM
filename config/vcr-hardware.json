@@ -23,7 +23,14 @@
   },
   "servos": {
     "enabled": true,
+    "pulse_min_us": 500,
+    "pulse_max_us": 2400,
+    "frequency_hz": 50,
+    "period_ns": 20000000,
+    "move_settle_sec": 0.3,
+    "release_after_move": false,
     "pwm_chip": "pwmchip0",
+    "eject_on_boot": false,
     "servo1": {
       "pwm_channel": 1,
       "stop_pulse_us": 1480,
@@ -31,9 +38,22 @@
       "load_pulse_us": 1440
     },
     "servo2": {
+      "pin": 12,
       "pwm_channel": 0,
       "closed_angle": 170,
-      "open_angle": 10
+      "open_angle": 10,
+      "speed_deg_per_sec": 700,
+      "smooth_ramp": true
+    },
+    "eject": {
+      "servo1_max_run_sec": 1.5,
+      "start_delay_sec": 1.0,
+      "door_delay_sec": 0.5,
+      "door_open_hold_sec": 1.5,
+      "boot_step_delay_sec": 5.0
+    },
+    "load": {
+      "servo1_max_run_sec": 10.0
     }
   },
   "remote": {

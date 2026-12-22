@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstring>
 #include <cerrno>
+#include <QtMath>
 
 #ifdef Q_OS_LINUX
 #include <fcntl.h>
@@ -269,12 +270,12 @@ void VcrHardwareController::initDisplay() {
     }
 
     const unsigned char commands[] = {
-        0x00, 0xAE, 0x00, 0xD5, 0x80, 0x00, 0xA8, 0x3F, 0x00, 0xD3, 0x00,
-        0x00, 0x40, 0x00, 0x8D, 0x14, 0x00, 0x20, 0x00, 0x00, 0xA1,
-        0x00, 0xC8, 0x00, 0xDA, 0x12, 0x00, 0x81, 0xCF, 0x00, 0xD9,
-        0xF1, 0x00, 0xDB, 0x40, 0x00, 0xA4, 0x00, 0xA6, 0x00, 0xAF
+        0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40,
+        0x8D, 0x14, 0x20, 0x00, 0xA1, 0xC8, 0xDA, 0x12,
+        0x81, 0xCF, 0xD9, 0xF1, 0xDB, 0x40, 0xA4, 0xA6, 0xAF
     };
-    ::write(m_i2cFd, commands, sizeof(commands));
+    for (unsigned char command : commands)
+        writeDisplayCommand(command);
 
     m_i2cAddress = parsed;
     m_displayAvailable = true;
@@ -329,6 +330,18 @@ void VcrHardwareController::drawText(int x, int y, const QString &text) {
         if (cursor >= 128)
             break;
     }
+}
+
+bool VcrHardwareController::writeDisplayCommand(unsigned char command) {
+#ifdef Q_OS_LINUX
+    if (m_i2cFd < 0)
+        return false;
+    const unsigned char frame[] = {0x00, command};
+    return ::write(m_i2cFd, frame, sizeof(frame)) == static_cast<ssize_t>(sizeof(frame));
+#else
+    Q_UNUSED(command);
+    return false;
+#endif
 }
 
 void VcrHardwareController::clearDisplayBuffer() {
@@ -443,6 +456,14 @@ void VcrHardwareController::initServos() {
     m_servo2ClosedAngle = servo2.value("closed_angle", 170).toInt();
     m_servo2OpenAngle = servo2.value("open_angle", 10).toInt();
 
+    m_servo1EjectMaxRunMs = qRound(eject.value("servo1_max_run_sec", 1.5).toDouble() * 1000.0);
+    m_ejectStartDelayMs = qRound(eject.value("start_delay_sec", 1.0).toDouble() * 1000.0);
+    m_ejectDoorDelayMs = qRound(eject.value("door_delay_sec", 0.5).toDouble() * 1000.0);
+    m_ejectDoorOpenHoldMs = qRound(eject.value("door_open_hold_sec", 1.5).toDouble() * 1000.0);
+
+    const QVariantMap load = m_servosConfig.value("load").toMap();
+    m_servo1LoadMaxRunMs = qRound(load.value("servo1_max_run_sec", 10.0).toDouble() * 1000.0);
+
     const int servo1Channel = servo1.value("pwm_channel", 1).toInt();
     const int servo2Channel = servo2.value("pwm_channel", 0).toInt();
     m_servosAvailable = initPwmChannel(chipDir, servo1Channel, m_servoPeriodNs, m_servo1Dir)
@@ -455,6 +476,118 @@ void VcrHardwareController::initServos() {
 #else
     Q_UNUSED(m_servoPeriodNs);
 #endif
+}
+
+QVariantMap VcrHardwareController::getServoSettings() const {
+    const QVariantMap servo1 = m_servosConfig.value("servo1").toMap();
+    const QVariantMap servo2 = m_servosConfig.value("servo2").toMap();
+    const QVariantMap eject = m_servosConfig.value("eject").toMap();
+    const QVariantMap load = m_servosConfig.value("load").toMap();
+
+    return {
+        {"stop_pulse_us", servo1.value("stop_pulse_us", m_servo1StopPulseUs)},
+        {"eject_pulse_us", servo1.value("eject_pulse_us", m_servo1EjectPulseUs)},
+        {"load_pulse_us", servo1.value("load_pulse_us", m_servo1LoadPulseUs)},
+        {"closed_angle", servo2.value("closed_angle", m_servo2ClosedAngle)},
+        {"open_angle", servo2.value("open_angle", m_servo2OpenAngle)},
+        {"eject_max_run_sec", eject.value("servo1_max_run_sec", m_servo1EjectMaxRunMs / 1000.0)},
+        {"eject_start_delay_sec", eject.value("start_delay_sec", m_ejectStartDelayMs / 1000.0)},
+        {"door_delay_sec", eject.value("door_delay_sec", m_ejectDoorDelayMs / 1000.0)},
+        {"door_open_hold_sec", eject.value("door_open_hold_sec", m_ejectDoorOpenHoldMs / 1000.0)},
+        {"load_max_run_sec", load.value("servo1_max_run_sec", m_servo1LoadMaxRunMs / 1000.0)}
+    };
+}
+
+bool VcrHardwareController::saveServoConfig() {
+    QDir().mkpath(m_dataRoot);
+    QString configPath = m_dataRoot + "/vcr-hardware.json";
+    QJsonObject root;
+
+    QFile file(configPath);
+    if (file.open(QIODevice::ReadOnly)) {
+        QJsonParseError error;
+        QJsonDocument existing = QJsonDocument::fromJson(file.readAll(), &error);
+        if (error.error == QJsonParseError::NoError && existing.isObject())
+            root = existing.object();
+        file.close();
+    }
+
+    if (root.isEmpty()) {
+        const QString appConfigPath = m_appRoot + "/config/vcr-hardware.json";
+        QFile appFile(appConfigPath);
+        if (appFile.open(QIODevice::ReadOnly)) {
+            QJsonParseError error;
+            QJsonDocument existing = QJsonDocument::fromJson(appFile.readAll(), &error);
+            if (error.error == QJsonParseError::NoError && existing.isObject())
+                root = existing.object();
+        }
+    }
+
+    root["servos"] = QJsonObject::fromVariantMap(m_servosConfig);
+
+    QFile output(configPath);
+    if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    output.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    output.close();
+    qInfo("[vcr.hardware] servo settings saved: %s", qPrintable(configPath));
+    return true;
+}
+
+bool VcrHardwareController::setServoSetting(const QString &key, double value) {
+    QVariantMap servo1 = m_servosConfig.value("servo1").toMap();
+    QVariantMap servo2 = m_servosConfig.value("servo2").toMap();
+    QVariantMap eject = m_servosConfig.value("eject").toMap();
+    QVariantMap load = m_servosConfig.value("load").toMap();
+
+    if (key == "stop_pulse_us") {
+        m_servo1StopPulseUs = qBound(500, qRound(value), 2400);
+        servo1["stop_pulse_us"] = m_servo1StopPulseUs;
+    } else if (key == "eject_pulse_us") {
+        m_servo1EjectPulseUs = qBound(500, qRound(value), 2400);
+        servo1["eject_pulse_us"] = m_servo1EjectPulseUs;
+    } else if (key == "load_pulse_us") {
+        m_servo1LoadPulseUs = qBound(500, qRound(value), 2400);
+        servo1["load_pulse_us"] = m_servo1LoadPulseUs;
+    } else if (key == "closed_angle") {
+        m_servo2ClosedAngle = qBound(0, qRound(value), 180);
+        servo2["closed_angle"] = m_servo2ClosedAngle;
+    } else if (key == "open_angle") {
+        m_servo2OpenAngle = qBound(0, qRound(value), 180);
+        servo2["open_angle"] = m_servo2OpenAngle;
+    } else if (key == "eject_max_run_sec") {
+        m_servo1EjectMaxRunMs = qMax(100, qRound(value * 1000.0));
+        eject["servo1_max_run_sec"] = m_servo1EjectMaxRunMs / 1000.0;
+    } else if (key == "eject_start_delay_sec") {
+        m_ejectStartDelayMs = qMax(0, qRound(value * 1000.0));
+        eject["start_delay_sec"] = m_ejectStartDelayMs / 1000.0;
+    } else if (key == "door_delay_sec") {
+        m_ejectDoorDelayMs = qMax(0, qRound(value * 1000.0));
+        eject["door_delay_sec"] = m_ejectDoorDelayMs / 1000.0;
+    } else if (key == "door_open_hold_sec") {
+        m_ejectDoorOpenHoldMs = qMax(0, qRound(value * 1000.0));
+        eject["door_open_hold_sec"] = m_ejectDoorOpenHoldMs / 1000.0;
+    } else if (key == "load_max_run_sec") {
+        m_servo1LoadMaxRunMs = qMax(100, qRound(value * 1000.0));
+        load["servo1_max_run_sec"] = m_servo1LoadMaxRunMs / 1000.0;
+    } else {
+        return false;
+    }
+
+    m_servosConfig["servo1"] = servo1;
+    m_servosConfig["servo2"] = servo2;
+    m_servosConfig["eject"] = eject;
+    m_servosConfig["load"] = load;
+
+    if (key == "stop_pulse_us" && m_servoSequence == ServoSequence::None)
+        setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
+    if (key == "closed_angle" && m_servoSequence == ServoSequence::None)
+        setPwmPulse(m_servo2Dir, 500 + (m_servo2ClosedAngle * 1900 / 180));
+    if (key == "open_angle" && m_servoSequence == ServoSequence::None)
+        setPwmPulse(m_servo2Dir, 500 + (m_servo2OpenAngle * 1900 / 180));
+
+    emit stateChanged();
+    return saveServoConfig();
 }
 
 void VcrHardwareController::triggerLoad() {
@@ -493,7 +626,6 @@ void VcrHardwareController::triggerEject() {
     m_servoStartedMs = QDateTime::currentMSecsSinceEpoch();
     m_servoPhaseMs = m_servoStartedMs;
     m_servoPhase = 0;
-    setPwmPulse(m_servo2Dir, 500 + (m_servo2OpenAngle * 1900 / 180));
     emit actionRequested("EJECT_STARTED");
     renderDisplay();
 }
@@ -504,7 +636,7 @@ void VcrHardwareController::advanceServoSequence() {
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_servoSequence == ServoSequence::Load) {
-        if (m_loadEndstopActive || now - m_servoStartedMs >= 10000) {
+        if (m_loadEndstopActive || now - m_servoStartedMs >= m_servo1LoadMaxRunMs) {
             setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
             m_servoSequence = ServoSequence::None;
             emit actionRequested("LOAD_STOPPED");
@@ -513,16 +645,22 @@ void VcrHardwareController::advanceServoSequence() {
         return;
     }
 
-    if (m_servoPhase == 0 && now - m_servoPhaseMs >= 500) {
-        setPwmPulse(m_servo1Dir, m_servo1EjectPulseUs);
+    if (m_servoPhase == 0 && now - m_servoStartedMs >= m_ejectStartDelayMs) {
+        setPwmPulse(m_servo2Dir, 500 + (m_servo2OpenAngle * 1900 / 180));
         m_servoPhase = 1;
+        m_servoPhaseMs = now;
     }
-    if (m_servoPhase == 1 && (!m_loadSwitchActive || now - m_servoStartedMs >= 1500)) {
-        setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
+    if (m_servoPhase == 1 && now - m_servoPhaseMs >= m_ejectDoorDelayMs) {
+        setPwmPulse(m_servo1Dir, m_servo1EjectPulseUs);
         m_servoPhase = 2;
         m_servoPhaseMs = now;
     }
-    if (m_servoPhase >= 2 && now - m_servoPhaseMs >= 1500) {
+    if (m_servoPhase == 2 && (!m_loadSwitchActive || now - m_servoPhaseMs >= m_servo1EjectMaxRunMs)) {
+        setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
+        m_servoPhase = 3;
+        m_servoPhaseMs = now;
+    }
+    if (m_servoPhase == 3 && now - m_servoPhaseMs >= m_ejectDoorOpenHoldMs) {
         setPwmPulse(m_servo2Dir, 500 + (m_servo2ClosedAngle * 1900 / 180));
         m_servoSequence = ServoSequence::None;
         emit actionRequested("EJECT_COMPLETE");

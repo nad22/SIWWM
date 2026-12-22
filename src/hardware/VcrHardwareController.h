@@ -48,6 +48,8 @@ public:
                                       const QString &title);
     Q_INVOKABLE void triggerLoad();
     Q_INVOKABLE void triggerEject();
+    Q_INVOKABLE QVariantMap getServoSettings() const;
+    Q_INVOKABLE bool setServoSetting(const QString &key, double value);
 
 signals:
     void stateChanged();
@@ -74,6 +76,8 @@ private:
                         int periodNs,
                         QString &channelDir);
     bool setPwmPulse(const QString &channelDir, int pulseUs);
+    bool writeDisplayCommand(unsigned char command);
+    bool saveServoConfig();
 
     void renderDisplay();
     void clearDisplayBuffer();
@@ -116,6 +120,11 @@ private:
     int m_servo1LoadPulseUs = 1440;
     int m_servo2ClosedAngle = 170;
     int m_servo2OpenAngle = 10;
+    int m_servo1EjectMaxRunMs = 1500;
+    int m_servo1LoadMaxRunMs = 10000;
+    int m_ejectStartDelayMs = 1000;
+    int m_ejectDoorDelayMs = 500;
+    int m_ejectDoorOpenHoldMs = 1500;
 
     enum class ServoSequence { None, Load, Eject };
     ServoSequence m_servoSequence = ServoSequence::None;
