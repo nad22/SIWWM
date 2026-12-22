@@ -6,47 +6,9 @@ FocusScope {
     signal goBack()
 
     property var playlist: []
-    property var randomDeck: []
-    property string currentPath: ""
-    property string previousPath: ""
 
     focus: true
 
-    function shuffled(list) {
-        var result = list.slice()
-        for (var i = result.length - 1; i > 0; --i) {
-            var j = Math.floor(Math.random() * (i + 1))
-            var temp = result[i]
-            result[i] = result[j]
-            result[j] = temp
-        }
-        if (result.length > 1 && result[0].path === previousPath)
-            result[0] = result[result.length - 1]
-        return result
-    }
-
-    function refillDeck() {
-        randomDeck = shuffled(playlist)
-    }
-
-    function playNext() {
-        if (playlist.length === 0) {
-            tvPlayer.goBack()
-            return
-        }
-        if (randomDeck.length === 0)
-            refillDeck()
-
-        var next = randomDeck.shift()
-        if (!next)
-            return
-
-        previousPath = currentPath
-        currentPath = next.path
-        mpvController.loadAndPlay(currentPath, 0.0, 0, -1, [], [], false, -1,
-                                  0.0, "", false, "", false, [], 0.0,
-                                  false, [], "", [])
-    }
 
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Escape || event.key === Qt.Key_Backspace || event.key === Qt.Key_Back) {
@@ -67,20 +29,22 @@ FocusScope {
     Connections {
         target: mpvController
         function onPlaybackEnded(finalPositionMs, finalDurationMs, reason) {
-            if (reason === "eof") {
-                playNext()
-            } else {
+            if (reason === "failed")
                 tvPlayer.goBack()
-            }
         }
     }
 
     Component.onCompleted: {
         playlist = tvBackend.getVideoFiles()
-        if (playlist.length === 0)
+        if (playlist.length === 0) {
+            tvPlayer.goBack()
             return
-        refillDeck()
-        playNext()
+        }
+
+        var paths = playlist.map(function(item) { return item.path })
+        mpvController.loadAndPlay(paths[0], 0.0, 0, -1, [], [], true, 0,
+                                  0.0, "", false, "ambient", true, [], 0.0,
+                                  false, [], "", paths.slice(1))
     }
 
     Rectangle {
