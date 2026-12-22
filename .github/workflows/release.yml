@@ -341,7 +341,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: "240-MP ${{ github.ref_name }}"
+          name: "SIWWM ${{ github.ref_name }}"
           draft: false
           prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha') }}
           files: |
@@ -352,12 +352,12 @@ jobs:
             scripts/install.sh
             scripts/setup-nfc-reader.sh
           body: |
-            Install:
-            - Raspberry Pi OS Trixie (arm64): Please follow [these instructions](INSTALL.md#on-a-raspberry-pi)
-            - macOS (Apple Silicon): Download the `.dmg`, open and move 240mp.app to your applications folder
-            - Steam Deck / Linux (x86_64): Download `240-MP-linux-x86_64.AppImage`, make it executable (`chmod +x`), and run it. See [these instructions](INSTALL.md#on-a-steam-deck--linux-x86_64)
+            ## SIWWM ${{ github.ref_name }}
 
-            Update:
-            - Raspberry Pi OS Trixie (arm64): Use the in-app updater or follow [these instructions](INSTALL.md#update)
-            - macOS (Apple Silicon): Use the in-app updater or download the `.dmg`, open and move 240mp.app to your applications folder
-            - Steam Deck / Linux (x86_64): Use the in-app updater (it swaps the AppImage in place) or download the latest `240-MP-linux-x86_64.AppImage` and replace your copy
+            Raspberry Pi OS Trixie (arm64): Follow [INSTALL.md](INSTALL.md) and use the included `scripts/install.sh`.
+
+            This release includes GPIO buttons, SSD1309 OLED, servos, ESP32 Bluetooth remote input, and the PN532/PCSC NFC reader module.
+
+            ## Update
+
+            Raspberry Pi installs can use the in-app updater or rerun `scripts/install.sh`. The updater uses the SIWWM release feed.
