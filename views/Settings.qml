@@ -82,7 +82,7 @@ FocusScope {
             label: "User Interface",
             options: ["16:9", "4:3"],
             value: appSettings["ui_aspect"] || "16:9",
-            description: "Fit the complete user interface to 16:9 or 4:3",
+            description: "Set the actual UI and video output aspect ratio",
             moduleId: ""
         })
 

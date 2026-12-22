@@ -356,6 +356,16 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
     if (autoCropEnabled() && !cropUnavailable())
         args << QStringLiteral("--panscan=1");
 
+    // Display aspect: apply the selected UI/display format directly to mpv so
+    // the video fills the same 16:9 or 4:3 signal as the SIWWM interface.
+    if (m_appCore) {
+        const QString uiAspect = m_appCore->get_setting(QString(), "ui_aspect").toString();
+        if (uiAspect.compare(QStringLiteral("4:3"), Qt::CaseInsensitive) == 0)
+            args << QStringLiteral("--video-aspect-override=4:3");
+        else
+            args << QStringLiteral("--video-aspect-override=16:9");
+    }
+
     // Video Levels: the RGB range mpv converts YUV into. Emitted only when the
     // user has overridden it, so "Auto" leaves both mpv's own default and
     // anything in their mpv.conf untouched. Sits before appendVideoArgs so an
@@ -516,6 +526,13 @@ void MpvController::stop() {
 
 void MpvController::seekTo(int positionMs) {
     sendCommand({"seek", positionMs / 1000.0, "absolute+exact"});
+}
+
+void MpvController::setUiAspect(const QString &aspect) {
+    const QString ratio = aspect.compare(QStringLiteral("4:3"), Qt::CaseInsensitive) == 0
+                              ? QStringLiteral("4:3")
+                              : QStringLiteral("16:9");
+    sendCommand({"set", "video-aspect-override", ratio});
 }
 
 void MpvController::sendKey(const QString &key) {
