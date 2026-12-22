@@ -364,32 +364,181 @@ void VcrHardwareController::flushDisplay() {
 #endif
 }
 
+void VcrHardwareController::drawDigit7(int x, int y, QChar digit,
+                                       int width, int height, int thickness) {
+    static const QHash<QChar, QString> segments = {
+        {'0', "abcedf"}, {'1', "bc"}, {'2', "abged"}, {'3', "abgcd"},
+        {'4', "fgbc"}, {'5', "afgcd"}, {'6', "afgecd"}, {'7', "abc"},
+        {'8', "abcdefg"}, {'9', "abfgcd"}
+    };
+    const QString seg = segments.value(digit, {});
+
+    if (seg.contains('a')) drawFillRect(x + thickness, y, width - 2 * thickness, thickness);
+    if (seg.contains('b')) drawFillRect(x + width - thickness, y + thickness, thickness, height / 2 - thickness);
+    if (seg.contains('c')) drawFillRect(x + width - thickness, y + height / 2, thickness, height / 2 - thickness);
+    if (seg.contains('d')) drawFillRect(x + thickness, y + height - thickness, width - 2 * thickness, thickness);
+    if (seg.contains('e')) drawFillRect(x, y + height / 2, thickness, height / 2 - thickness);
+    if (seg.contains('f')) drawFillRect(x, y + thickness, thickness, height / 2 - thickness);
+    if (seg.contains('g')) drawFillRect(x + thickness, y + height / 2 - thickness / 2,
+                                       width - 2 * thickness, thickness);
+}
+
+void VcrHardwareController::drawColon(int x, int y) {
+    drawFillRect(x, y + 6, 2, 2);
+    drawFillRect(x, y + 14, 2, 2);
+}
+
+void VcrHardwareController::drawTransport(int x, int y) {
+    drawFillRect(x, y + 3, 1, 3);
+    drawFillRect(x + 1, y + 2, 1, 5);
+    drawFillRect(x + 2, y + 1, 1, 7);
+
+    const int px = x + 14;
+    drawFillRect(px, y + 1, 1, 7);
+    drawFillRect(px + 1, y + 2, 1, 5);
+    drawFillRect(px + 2, y + 3, 1, 3);
+
+    const int qx = x + 23;
+    drawFillRect(qx, y + 1, 1, 7);
+    drawFillRect(qx + 2, y + 1, 1, 7);
+
+    const int fx = x + 30;
+    drawFillRect(fx, y + 3, 1, 3);
+    drawFillRect(fx + 1, y + 2, 1, 5);
+    drawFillRect(fx + 2, y + 1, 1, 7);
+
+    const QString state = m_playbackState.toUpper();
+    if (state.contains("REW") || state == "RW") drawFillRect(x, y + 9, 7, 1);
+    else if (state.contains("PLAY")) drawFillRect(px, y + 9, 3, 1);
+    else if (state.contains("PAUSE")) drawFillRect(qx, y + 9, 3, 1);
+    else if (state.contains("FAST") || state.contains("FF")) drawFillRect(fx, y + 9, 7, 1);
+}
+
+void VcrHardwareController::drawCassette(int x, int y) {
+    const int width = 22;
+    const int height = 14;
+    drawFillRect(x, y, width, 1);
+    drawFillRect(x, y + height - 1, width, 1);
+    drawFillRect(x, y, 1, height);
+    drawFillRect(x + width - 1, y, 1, height);
+
+    const int leftCx = x + 6;
+    const int rightCx = x + width - 7;
+    const int cy = y + 7;
+    const int radius = 3;
+
+    auto drawCircle = [&](int cx, int cyPos, int r) {
+        int px = 0;
+        int py = r;
+        int d = 3 - 2 * r;
+        while (px <= py) {
+            setPixel(cx + px, cyPos + py);
+            setPixel(cx + py, cyPos + px);
+            setPixel(cx - px, cyPos + py);
+            setPixel(cx - py, cyPos + px);
+            setPixel(cx - px, cyPos - py);
+            setPixel(cx - py, cyPos - px);
+            setPixel(cx + px, cyPos - py);
+            setPixel(cx + py, cyPos - px);
+            if (d < 0) d += 4 * px + 6;
+            else { d += 4 * (px - py) + 10; --py; }
+            ++px;
+        }
+    };
+
+    drawCircle(leftCx, cy, radius);
+    drawCircle(rightCx, cy, radius);
+    drawFillRect(leftCx, cy - radius, rightCx - leftCx + 1, 1);
+}
+
+void VcrHardwareController::drawMeter(int x, int y, double level,
+                                      double &peak, int &peakHold) {
+    level = qBound(0.0, level, 1.0);
+    const int bars = 18;
+    const int barWidth = 2;
+    const int gap = 1;
+    const int levelBars = qRound(level * bars);
+
+    if (level >= peak) {
+        peak = level;
+        peakHold = 1;
+    } else if (peakHold > 0) {
+        peakHold--;
+    } else {
+        peak = qMax(0.0, peak - 0.30);
+    }
+
+    const int peakBar = qBound(0, bars - 1,
+                                qRound(peak * bars) - 1);
+
+    for (int i = 0; i < bars; ++i) {
+        const int xx = x + i * (barWidth + gap);
+        drawFillRect(xx, y, barWidth, 3, i < levelBars);
+        if (i == peakBar)
+            drawFillRect(xx, y + 3, barWidth, 1);
+    }
+}
+
 void VcrHardwareController::renderDisplay() {
     if (!m_displayAvailable)
         return;
     clearDisplayBuffer();
 
-    drawText(2, 2, m_playbackState);
-    drawText(62, 2, m_title.left(16));
+    drawRect(1, 33, 126, 1);
+    drawRect(1, 42, 126, 1);
 
-    const int minutes = m_positionSeconds / 60;
-    const int seconds = m_positionSeconds % 60;
-    drawText(2, 12, QString("%1:%2").arg(minutes, 2, 10, QLatin1Char('0')).arg(seconds, 2, 10, QLatin1Char('0')));
+    const QString timecode = QString("%1:%2:%3")
+        .arg(m_positionSeconds / 3600 % 24, 2, 10, QLatin1Char('0'))
+        .arg(m_positionSeconds / 60 % 60, 2, 10, QLatin1Char('0'))
+        .arg(m_positionSeconds % 60, 2, 10, QLatin1Char('0'));
 
-    drawRect(2, 22, 124, 8);
-    if (m_durationSeconds > 0) {
-        const int progress = std::min(122, (m_positionSeconds * 122) / m_durationSeconds);
-        drawFillRect(3, 23, progress, 6, true);
+    if (timecode.size() == 8) {
+        const QString digits = QStringList{
+            timecode.mid(0, 1), timecode.mid(1, 1),
+            timecode.mid(3, 1), timecode.mid(4, 1),
+            timecode.mid(6, 1), timecode.mid(7, 1)
+        }.join("");
+
+        int x = 8;
+        for (int i = 0; i < digits.size(); ++i) {
+            drawDigit7(x, 7, digits.at(i));
+            x += 13;
+            if (i == 1 || i == 3) {
+                drawColon(x + 1, 7);
+                x += 5;
+            }
+        }
     }
 
-    drawText(2, 36, m_loadSwitchActive ? "LOAD ON" : "LOAD OFF");
-    drawText(68, 36, m_loadEndstopActive ? "STOP ON" : "STOP OFF");
+    QString status = m_playbackState;
+    if (m_servoSequence == ServoSequence::Eject) status = "EJECT";
+    else if (m_servoSequence == ServoSequence::Load) status = "LOAD";
+    status = status.left(6).toUpper();
+    drawText(8, 36, status);
 
-    if (m_servoSequence == ServoSequence::Eject)
-        drawText(2, 48, "EJECTING");
-    else if (m_servoSequence == ServoSequence::Load)
-        drawText(2, 48, "LOADING");
+    if (m_playbackState != "STOP")
+        drawCassette(100, 5);
 
+    double targetLeft = 0.0;
+    double targetRight = 0.0;
+    if (m_playbackState.toUpper().contains("PLAY") && m_durationSeconds > 0) {
+        const double phase = (m_displayTick % 80) / 80.0;
+        targetLeft = 0.42 + 0.38 * (0.5 + 0.5 * std::sin(phase * 2.0 * M_PI));
+        targetRight = 0.36 + 0.42 * (0.5 + 0.5 * std::sin(phase * 2.0 * M_PI + 1.2));
+    } else if (m_servoSequence == ServoSequence::Eject || m_servoSequence == ServoSequence::Load) {
+        targetLeft = 0.25;
+        targetRight = 0.25;
+    }
+
+    m_vuLeft += (targetLeft - m_vuLeft) * 0.35;
+    m_vuRight += (targetRight - m_vuRight) * 0.35;
+
+    drawText(8, 47, "L");
+    drawText(8, 54, "R");
+    drawMeter(14, 48, m_vuLeft, m_peakLeft, m_peakHoldLeft);
+    drawMeter(14, 55, m_vuRight, m_peakRight, m_peakHoldRight);
+
+    ++m_displayTick;
     flushDisplay();
 }
 

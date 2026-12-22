@@ -85,6 +85,11 @@ private:
     void setPixel(int x, int y, bool on = true);
     void drawRect(int x, int y, int w, int h, bool on = true);
     void drawFillRect(int x, int y, int w, int h, bool on = true);
+    void drawDigit7(int x, int y, QChar digit, int width = 12, int height = 22, int thickness = 2);
+    void drawColon(int x, int y);
+    void drawTransport(int x, int y);
+    void drawCassette(int x, int y);
+    void drawMeter(int x, int y, double level, double &peak, int &peakHold);
     void flushDisplay();
 
     void discoverRemoteAddress();
@@ -149,4 +154,11 @@ private:
     int m_positionSeconds = 0;
     int m_durationSeconds = 0;
     QString m_title = "SIWWM";
+    double m_vuLeft = 0.0;
+    double m_vuRight = 0.0;
+    double m_peakLeft = 0.0;
+    double m_peakRight = 0.0;
+    int m_peakHoldLeft = 0;
+    int m_peakHoldRight = 0;
+    qint64 m_displayTick = 0;
 };
