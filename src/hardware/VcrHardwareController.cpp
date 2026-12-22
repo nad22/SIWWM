@@ -220,10 +220,14 @@ void VcrHardwareController::pollHardware() {
         if (pressed != button.stable && now - button.lastChangeMs >= button.debounceMs) {
             button.stable = pressed;
             if (pressed) {
+                qInfo("[vcr.hardware] GPIO edge pressed: %s BCM=%d",
+                      qPrintable(button.name), button.pin);
                 if (button.name == "load")
                     m_loadSwitchActive = true;
-                else if (button.name == "load_endstop")
+                else if (button.name == "load_endstop") {
                     m_loadEndstopActive = true;
+                    stopLoad();
+                }
 
                 if (button.event == "EJECT")
                     triggerEject();
@@ -235,8 +239,11 @@ void VcrHardwareController::pollHardware() {
                     emit actionRequested(button.event);
                 renderDisplay();
             } else {
+                qInfo("[vcr.hardware] GPIO edge released: %s BCM=%d",
+                      qPrintable(button.name), button.pin);
                 if (button.name == "load") {
                     m_loadSwitchActive = false;
+                    m_loadSwitchConsumed = false;
                     renderDisplay();
                 } else if (button.name == "load_endstop") {
                     m_loadEndstopActive = false;
@@ -743,9 +750,23 @@ bool VcrHardwareController::setServoSetting(const QString &key, double value) {
     return saveServoConfig();
 }
 
+bool VcrHardwareController::stopLoad() {
+    if (m_servoSequence != ServoSequence::Load)
+        return false;
+    setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
+    m_servoSequence = ServoSequence::None;
+    renderDisplay();
+    qInfo("[vcr.hardware] LOAD endstop active; servo 1 stopped");
+    return true;
+}
+
 void VcrHardwareController::triggerLoad() {
     if (!m_servosAvailable)
         return;
+    if (m_loadSwitchConsumed) {
+        qInfo("[vcr.hardware] LOAD ignored: activation already handled");
+        return;
+    }
     if (m_loadEndstopActive) {
         qInfo("[vcr.hardware] LOAD ignored: LOAD_STOP is active");
         return;
@@ -755,6 +776,7 @@ void VcrHardwareController::triggerLoad() {
         return;
     }
 
+    m_loadSwitchConsumed = true;
     m_servoSequence = ServoSequence::Load;
     m_servoStartedMs = QDateTime::currentMSecsSinceEpoch();
     m_servoPhase = 0;

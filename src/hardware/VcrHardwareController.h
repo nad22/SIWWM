@@ -48,6 +48,7 @@ public:
                                       int durationSeconds,
                                       const QString &title);
     Q_INVOKABLE void triggerLoad();
+    Q_INVOKABLE bool stopLoad();
     Q_INVOKABLE void triggerEject();
     Q_INVOKABLE QVariantMap getServoSettings() const;
     Q_INVOKABLE bool setServoSetting(const QString &key, double value);
@@ -139,6 +140,7 @@ private:
     int m_servoPhase = 0;
 
     bool m_loadSwitchActive = false;
+    bool m_loadSwitchConsumed = false;
     bool m_loadEndstopActive = false;
     int m_loadPin = 6;
     int m_loadEndstopPin = 0;
