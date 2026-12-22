@@ -82,7 +82,7 @@ FocusScope {
             label: "User Interface",
             options: ["16:9", "4:3"],
             value: appSettings["ui_aspect"] || "16:9",
-            description: "4:3 fits the UI and MPV video to 4:3. HDMI remains 16:9 unless the OS/EDID mode is 4:3",
+            description: "4:3 configures the OS raster and MPV output for a reboot. HDMI needs a 4:3 EDID/raster mode",
             moduleId: ""
         })
 

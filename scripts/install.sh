@@ -226,6 +226,28 @@ LAUNCHER_SCRIPT
 
 sudo chmod +x "${LAUNCHER}"
 
+# ── Privileged display-mode helper ────────────────────────────────────────────
+# Only this fixed helper can edit config.txt and is restricted to 4:3/16:9.
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+sudo mkdir -p /usr/local/libexec
+if [ -f "${SCRIPT_DIR}/siwwm-display-mode" ]; then
+    sudo install -m 0755 "${SCRIPT_DIR}/siwwm-display-mode" /usr/local/libexec/siwwm-display-mode
+elif [ -f "${PWD}/scripts/siwwm-display-mode" ]; then
+    sudo install -m 0755 "${PWD}/scripts/siwwm-display-mode" /usr/local/libexec/siwwm-display-mode
+else
+    curl -fsSL "https://github.com/${REPO}/releases/download/${VERSION}/siwwm-display-mode" \
+        -o "${TMP_DIR}/siwwm-display-mode"
+    sudo install -m 0755 "${TMP_DIR}/siwwm-display-mode" /usr/local/libexec/siwwm-display-mode
+fi
+
+DISPLAY_OWNER="${OWNER_USER}"
+sudo tee /etc/sudoers.d/siwwm-display-mode > /dev/null << SUDOERS
+${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/local/libexec/siwwm-display-mode 4:3
+${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/local/libexec/siwwm-display-mode 16:9
+SUDOERS
+sudo chmod 0440 /etc/sudoers.d/siwwm-display-mode
+sudo visudo -c >/dev/null
+
 # ── Optional: systemd autostart ───────────────────────────────────────────────
 if [[ "${AUTOSTART_REPLY}" =~ ^[Yy]$ ]]; then
     sudo tee "${SYSTEMD_SERVICE}" > /dev/null << UNIT

@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <QNetworkInterface>
 #include <QQmlContext>
+#include <QProcess>
 
 AppCore::AppCore(const QString &appRoot, const QString &dataRoot, QObject *parent)
     : QObject(parent), m_appRoot(appRoot), m_dataRoot(dataRoot)
@@ -218,10 +219,43 @@ void AppCore::save_setting(const QString &moduleId, const QString &key, const QV
            qPrintable(moduleId.isEmpty() ? "app" : moduleId),
            qPrintable(key), qPrintable(value.toString()));
 
-    if (moduleId.isEmpty())
+    if (moduleId.isEmpty()) {
         emit appSettingChanged(key, value.toString());
+        if (key == "ui_aspect")
+            applyDisplayMode(value.toString());
+    }
     else
         emit moduleSettingChanged(moduleId, key, value);
+}
+
+bool AppCore::applyDisplayMode(const QString &mode) {
+#ifdef Q_OS_LINUX
+    const QString helper = QStringLiteral("/usr/local/libexec/siwwm-display-mode");
+    if (!QFile::exists(helper)) {
+        qWarning("[AppCore] Display mode helper not installed: %s", qPrintable(helper));
+        return false;
+    }
+
+    QProcess process;
+    process.start(QStringLiteral("sudo"), {QStringLiteral("-n"), helper,
+                                         mode == "4:3" ? QStringLiteral("4:3")
+                                                        : QStringLiteral("16:9")});
+    if (!process.waitForStarted(3000) || !process.waitForFinished(10000)) {
+        qWarning("[AppCore] Could not start display mode helper");
+        return false;
+    }
+    if (process.exitCode() != 0) {
+        qWarning("[AppCore] Display mode helper failed: %s",
+                 qPrintable(QString::fromUtf8(process.readAllStandardError())));
+        return false;
+    }
+    qInfo("[AppCore] Display mode changed to %s; reboot required",
+          qPrintable(mode));
+    return true;
+#else
+    Q_UNUSED(mode);
+    return false;
+#endif
 }
 
 QVariant AppCore::get_module_info(const QString &moduleId) {

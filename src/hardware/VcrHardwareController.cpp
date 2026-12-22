@@ -178,17 +178,21 @@ void VcrHardwareController::initButtons() {
         if (!writeSysfsValue(base + "/direction", "in"))
             continue;
 
-        writeSysfsValue(base + "/active_low", "1");
+        // Match VCR-RPi: kernel polarity stays normal; active-low is handled
+        // once in software so sysfs does not double-invert the value.
+        writeSysfsValue(base + "/active_low", "0");
         ButtonMapping button;
         button.name = name;
         button.pin = pin;
         button.event = events.value(name, name.toUpper());
         button.debounceMs = name == "eject" ? 80 : (name == "load_endstop" ? 30 : 50);
+        button.activeLow = true;
 
         QString value;
         if (readSysfsValue(base + "/value", value)) {
-            button.lastRaw = (value == "1");
-            button.stable = button.lastRaw;
+            const bool pressed = button.activeLow ? (value == "0") : (value == "1");
+            button.lastRaw = pressed;
+            button.stable = pressed;
         }
         m_buttons.push_back(button);
         if (name == "load")
@@ -208,14 +212,14 @@ void VcrHardwareController::pollHardware() {
         if (!readSysfsValue(base + "/value", value))
             continue;
 
-        const bool raw = (value == "1");
-        if (raw != button.lastRaw) {
-            button.lastRaw = raw;
+        const bool pressed = button.activeLow ? (value == "0") : (value == "1");
+        if (pressed != button.lastRaw) {
+            button.lastRaw = pressed;
             button.lastChangeMs = now;
         }
-        if (raw != button.stable && now - button.lastChangeMs >= button.debounceMs) {
-            button.stable = raw;
-            if (raw) {
+        if (pressed != button.stable && now - button.lastChangeMs >= button.debounceMs) {
+            button.stable = pressed;
+            if (pressed) {
                 if (button.name == "load")
                     m_loadSwitchActive = true;
                 else if (button.name == "load_endstop")

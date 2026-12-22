@@ -26,6 +26,7 @@ public:
         int debounceMs = 50;
         bool lastRaw = true;
         bool stable = true;
+        bool activeLow = true;
         qint64 lastChangeMs = 0;
     };
 

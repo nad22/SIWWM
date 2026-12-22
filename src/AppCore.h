@@ -52,6 +52,7 @@ public:
     // resolves it (config override, else manifest default, else true). Unknown
     // ids are not enabled.
     Q_INVOKABLE bool is_module_enabled(const QString &moduleId) const;
+    Q_INVOKABLE bool applyDisplayMode(const QString &mode);
     // APP_ROOT-relative QML entry point of a module by id ("modules/plex/views/Root.qml"),
     // or empty when the module is unknown. Lets one module route into another
     // without hardcoding a path across module boundaries.
