@@ -260,6 +260,13 @@ sudo tee /etc/sudoers.d/siwwm-display-mode > /dev/null << SUDOERS
 ${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/local/libexec/siwwm-display-mode *
 SUDOERS
 sudo chmod 0440 /etc/sudoers.d/siwwm-display-mode
+
+sudo tee /etc/sudoers.d/siwwm-system-actions > /dev/null << SUDOERS
+${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff
+${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/bin/systemctl reboot
+${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/bin/systemctl start siwwm-terminal.service
+SUDOERS
+sudo chmod 0440 /etc/sudoers.d/siwwm-system-actions
 sudo visudo -c >/dev/null
 
 # ── Optional: systemd autostart ───────────────────────────────────────────────
@@ -284,7 +291,6 @@ ExecStart=${LAUNCHER}
 Restart=on-failure
 RestartSec=5s
 RestartPreventExitStatus=10 12 13
-ExecStopPost=+/usr/local/bin/siwwm-stop
 StandardOutput=journal
 StandardError=journal
 
@@ -292,34 +298,10 @@ StandardError=journal
 WantedBy=multi-user.target
 UNIT
 
-    # ExecStopPost helper: only exit 13 explicitly powers the Pi off.
-    # Exit 10 means "Exit to Terminal"; exit 11 is update restart; exit 12 reboot.
-    # Unexpected exit/crash does not cut the latch or power supply.
-    # RestartPreventExitStatus keeps Restart=on-failure from relaunching over terminal/reboot/power-off.
-    # Exit 12 is "Reboot" from the Quit dialog: reboot instead of powering off
-    # (also listed in RestartPreventExitStatus so the app isn't relaunched mid-reboot).
-    # Exit 11 is "Apply & Restart" from the in-app updater (views/Update.qml):
-    # do nothing here — it's a failure status, so Restart=on-failure relaunches
-    # through the launcher, which applies the staged update before exec.
-    sudo tee /usr/local/bin/siwwm-stop > /dev/null << 'STOP_HELPER'
-#!/usr/bin/env bash
-# Called by siwwm.service ExecStopPost. systemd sets $EXIT_STATUS to the app's exit code.
-if [ "${EXIT_STATUS:-}" = "10" ]; then
-    systemctl start siwwm-terminal.service
-elif [ "${EXIT_STATUS:-}" = "11" ]; then
-    :   # in-app update restart — Restart=on-failure brings the app back up
-elif [ "${EXIT_STATUS:-}" = "12" ]; then
-    systemctl reboot
-elif [ "${EXIT_STATUS:-}" = "13" ]; then
-    systemctl poweroff
-else
-    :   # Unexpected crash/exit: do not cut the latch or power supply.
-fi
-STOP_HELPER
-    sudo chmod +x /usr/local/bin/siwwm-stop
+    sudo rm -f /usr/local/bin/siwwm-stop
 
     # On-demand login shell for "Exit to Terminal". Not enabled (no boot race with
-    # siwwm.service; getty@tty1 stays masked. Started only by siwwm-stop, and
+    # siwwm.service; getty@tty1 stays masked. Started only by the UI Terminal action, and
     # stopped again by siwwm.service's ExecStartPre when the app comes back.
     sudo tee /etc/systemd/system/siwwm-terminal.service > /dev/null << 'TERMINAL_UNIT'
 [Unit]

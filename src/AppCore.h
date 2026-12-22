@@ -53,6 +53,7 @@ public:
     // ids are not enabled.
     Q_INVOKABLE bool is_module_enabled(const QString &moduleId) const;
     Q_INVOKABLE bool applyDisplayMode(const QString &mode);
+    Q_INVOKABLE bool requestShutdownAction(const QString &action);
     // APP_ROOT-relative QML entry point of a module by id ("modules/plex/views/Root.qml"),
     // or empty when the module is unknown. Lets one module route into another
     // without hardcoding a path across module boundaries.

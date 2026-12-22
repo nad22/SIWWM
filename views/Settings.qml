@@ -475,9 +475,16 @@ FocusScope {
         Keys.onDownPressed: { quitChoiceIndex = Math.min(quitOptions.length - 1, quitChoiceIndex + 1) }
         Keys.onReturnPressed: {
             var act = quitOptions[quitChoiceIndex].action
-            if (act === "quit")          Qt.exit(13)   // explicit power-off; not a crash/restart
-            else if (act === "reboot")   Qt.exit(12)   // matches EXIT_STATUS check in 240mp-stop
-            else if (act === "terminal") Qt.exit(10)   // matches EXIT_STATUS check in 240mp-stop
+            if (act === "quit") {
+                appCore.requestShutdownAction("poweroff")
+                Qt.exit(13)
+            } else if (act === "reboot") {
+                appCore.requestShutdownAction("reboot")
+                Qt.exit(12)
+            } else if (act === "terminal") {
+                appCore.requestShutdownAction("terminal")
+                Qt.exit(10)
+            }
             else { quitOverlayVisible = false; settingsList.forceActiveFocus() }
         }
         Keys.onPressed: function(event) {

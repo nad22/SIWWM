@@ -231,6 +231,29 @@ void AppCore::save_setting(const QString &moduleId, const QString &key, const QV
         emit moduleSettingChanged(moduleId, key, value);
 }
 
+bool AppCore::requestShutdownAction(const QString &action) {
+#ifdef Q_OS_LINUX
+    QString command;
+    if (action == "poweroff")
+        command = "/usr/bin/systemctl poweroff";
+    else if (action == "reboot")
+        command = "/usr/bin/systemctl reboot";
+    else if (action == "terminal")
+        command = "/usr/bin/systemctl start siwwm-terminal.service";
+    else
+        return false;
+
+    QProcess process;
+    process.start("sudo", {"-n", "sh", "-c", command});
+    if (!process.waitForStarted(3000) || !process.waitForFinished(10000))
+        return false;
+    return process.exitCode() == 0;
+#else
+    Q_UNUSED(action);
+    return false;
+#endif
+}
+
 bool AppCore::applyDisplayMode(const QString &mode) {
 #ifdef Q_OS_LINUX
     const QString helper = QStringLiteral("/usr/local/libexec/siwwm-display-mode");
