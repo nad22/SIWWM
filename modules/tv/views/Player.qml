@@ -8,6 +8,7 @@ FocusScope {
     property var playlist: []
     property var randomDeck: []
     property string currentPath: ""
+    property bool launchPending: false
 
     focus: true
 
@@ -46,7 +47,8 @@ FocusScope {
 
         var item = randomDeck.shift()
         currentPath = item.path
-        mpvController.loadAndPlay(currentPath, 0.0, 0, -1, [], [], true,
+        launchPending = true
+        mpvController.loadAndPlay(currentPath, 0.0, 0, -1, [], [], false,
                                   -1, 0.0, "", false, "", false,
                                   [], 0.0, false, [])
     }
@@ -54,11 +56,8 @@ FocusScope {
     Connections {
         target: mpvController
         function onPlaybackEnded(finalPositionMs, finalDurationMs, reason) {
-            if (reason === "eof") {
-                playNext()
-            } else {
-                tvPlayer.goBack()
-            }
+            launchPending = false
+            tvPlayer.goBack()
         }
     }
 
