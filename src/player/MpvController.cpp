@@ -53,6 +53,7 @@ MpvController::MpvController(const QString &appRoot, const QString &dataRoot,
 
     m_ipc = new QLocalSocket(this);
     connect(m_ipc, &QLocalSocket::connected, this, [this] {
+        qInfo("[MpvController] IPC connected: mpv playback active");
         m_connectTimer->stop();
         m_lastIpcEventMs = QDateTime::currentMSecsSinceEpoch();
         m_watchdogTimer->start();
@@ -622,7 +623,8 @@ void MpvController::onProcessFinished() {
             qWarning("[mpv] %s", remaining.trimmed().constData());
     }
     if (exitCode != 0)
-        qWarning("[MpvController] mpv exited with code %d", exitCode);
+        qWarning("[MpvController] mpv exited with code %d reason=%s",
+                 exitCode, qPrintable(m_lastEndFileReason));
     m_connectTimer->stop();
     m_watchdogTimer->stop();
     // Drain any buffered-but-unread IPC data before tearing the socket down.

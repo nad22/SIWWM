@@ -47,6 +47,7 @@ FocusScope {
 
         var item = randomDeck.shift()
         currentPath = item.path
+        console.log("TV starting:", currentPath)
         launchPending = true
         mpvController.loadAndPlay(currentPath, 0.0, 0, -1, [], [], false,
                                   -1, 0.0, "", false, "", false,

@@ -39,10 +39,14 @@ void TvBackend::setMediaRoot(const QString &path) {
 QVariantList TvBackend::getVideoFiles() const {
     QVariantList result;
     QDir dir(m_mediaRoot);
-    if (!dir.exists())
+    if (!dir.exists()) {
+        qWarning("[TV] media directory does not exist: %s", qPrintable(m_mediaRoot));
         return result;
+    }
 
     const QFileInfoList files = dir.entryInfoList(kVideoExts, QDir::Files, QDir::Name);
+    qInfo("[TV] media directory=%s files=%lld", qPrintable(m_mediaRoot),
+          static_cast<long long>(files.size()));
     for (const QFileInfo &file : files) {
         result.append(QVariantMap{
             {"name", file.fileName()},
