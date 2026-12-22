@@ -54,6 +54,27 @@ sudo apt-get install -y \
     i2c-tools \
     mpv
 
+# ── Raspberry Pi hardware overlays ────────────────────────────────────────────
+CONFIG_TXT=""
+for candidate in /boot/firmware/config.txt /boot/config.txt; do
+    if [ -f "$candidate" ]; then
+        CONFIG_TXT="$candidate"
+        break
+    fi
+done
+if [ -n "$CONFIG_TXT" ]; then
+    echo "Configuring I2C and PWM overlays in ${CONFIG_TXT}..."
+    if ! grep -qE '^dtparam=i2c_arm=on([[:space:]]|$)' "$CONFIG_TXT"; then
+        echo 'dtparam=i2c_arm=on' | sudo tee -a "$CONFIG_TXT" > /dev/null
+    fi
+    if ! grep -qE '^dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4([[:space:]]|$)' "$CONFIG_TXT"; then
+        echo 'dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4' | sudo tee -a "$CONFIG_TXT" > /dev/null
+    fi
+    echo "Hardware overlays added; a reboot is required."
+else
+    echo "Warning: could not find /boot/firmware/config.txt or /boot/config.txt"
+fi
+
 # ── udev rule: allow tty group to open /dev/tty0 for VT switching ─────────────
 echo 'KERNEL=="tty0", GROUP="tty", MODE="0620"' \
     | sudo tee /etc/udev/rules.d/99-siwwm-tty.rules > /dev/null

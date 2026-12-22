@@ -171,7 +171,8 @@ jobs:
             libdrm-dev \
             libssl-dev \
             libsdl2-dev \
-            libpcsclite-dev
+            libpcsclite-dev \
+            libbluetooth-dev
 
       - name: Configure
         run: |

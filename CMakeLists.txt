@@ -23,6 +23,10 @@ find_package(SDL2 CONFIG REQUIRED) # gamepad input (InputManager)
 if(NOT APPLE)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(Libdrm REQUIRED libdrm)
+    pkg_check_modules(Bluetooth IMPORTED_TARGET bluez)
+    if(NOT Bluetooth_FOUND)
+        pkg_check_modules(Bluetooth IMPORTED_TARGET libbluetooth)
+    endif()
 endif()
 
 # PC/SC for the NFC reader module. Optional: the module's other driver talks to
@@ -87,6 +91,7 @@ target_link_libraries(240mp PRIVATE
     OpenSSL::Crypto
     SDL2::SDL2
     $<$<NOT:$<BOOL:${APPLE}>>:${Libdrm_LIBRARIES}>
+    $<$<AND:$<NOT:$<BOOL:${APPLE}>>,$<BOOL:${Bluetooth_FOUND}>>:PkgConfig::Bluetooth>
 )
 
 if(APPLE)
