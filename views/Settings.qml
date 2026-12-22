@@ -475,7 +475,7 @@ FocusScope {
         Keys.onDownPressed: { quitChoiceIndex = Math.min(quitOptions.length - 1, quitChoiceIndex + 1) }
         Keys.onReturnPressed: {
             var act = quitOptions[quitChoiceIndex].action
-            if (act === "quit")          Qt.quit()
+            if (act === "quit")          Qt.exit(13)   // explicit power-off; not a crash/restart
             else if (act === "reboot")   Qt.exit(12)   // matches EXIT_STATUS check in 240mp-stop
             else if (act === "terminal") Qt.exit(10)   // matches EXIT_STATUS check in 240mp-stop
             else { quitOverlayVisible = false; settingsList.forceActiveFocus() }

@@ -70,6 +70,15 @@ if [ -n "$CONFIG_TXT" ]; then
     if ! grep -qE '^dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4([[:space:]]|$)' "$CONFIG_TXT"; then
         echo 'dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4' | sudo tee -a "$CONFIG_TXT" > /dev/null
     fi
+    if ! grep -qE '^gpio=10=op,dh([[:space:]]|$)' "$CONFIG_TXT"; then
+        echo 'gpio=10=op,dh' | sudo tee -a "$CONFIG_TXT" > /dev/null
+    fi
+    if ! grep -qE '^dtoverlay=gpio-poweroff,gpiopin=10,active_low=1([[:space:]]|$)' "$CONFIG_TXT"; then
+        echo 'dtoverlay=gpio-poweroff,gpiopin=10,active_low=1' | sudo tee -a "$CONFIG_TXT" > /dev/null
+    fi
+    if ! grep -qE '^dtoverlay=gpio-shutdown,gpio_pin=11,active_low=1,gpio_pull=up,debounce=100([[:space:]]|$)' "$CONFIG_TXT"; then
+        echo 'dtoverlay=gpio-shutdown,gpio_pin=11,active_low=1,gpio_pull=up,debounce=100' | sudo tee -a "$CONFIG_TXT" > /dev/null
+    fi
     echo "Hardware overlays added; a reboot is required."
 else
     echo "Warning: could not find /boot/firmware/config.txt or /boot/config.txt"
@@ -137,6 +146,12 @@ INSTALL_DIR="/opt/siwwm"
 # updater refuses to stage anything without it (older installs must re-run
 # this installer once to pick up the launcher/240mp-stop contract).
 export MP240_LAUNCHER_API=1
+
+# Log Raspberry Pi supply/throttling state for diagnosis at boot and in journal.
+if command -v vcgencmd >/dev/null 2>&1; then
+    THROTTLED=$(vcgencmd get_throttled 2>/dev/null || true)
+    logger -t siwwm-supply "${THROTTLED:-get_throttled unavailable}"
+fi
 
 # ── Apply a staged in-app update ───────────────────────────────────────────────
 # The app downloads the release tarball to DATA_ROOT/updates and writes
@@ -268,7 +283,7 @@ ExecStartPre=+-/usr/bin/systemctl stop siwwm-terminal.service
 ExecStart=${LAUNCHER}
 Restart=on-failure
 RestartSec=5s
-RestartPreventExitStatus=10 12
+RestartPreventExitStatus=10 12 13
 ExecStopPost=+/usr/local/bin/siwwm-stop
 StandardOutput=journal
 StandardError=journal
@@ -277,10 +292,10 @@ StandardError=journal
 WantedBy=multi-user.target
 UNIT
 
-    # ExecStopPost helper: normal quit (exit 0) or a crash powers the Pi off as
-    # before; exit 10 means the user chose "Exit to Terminal", so instead spawn a
-    # login shell on tty1 (see views/Settings.qml). RestartPreventExitStatus=10 12
-    # keeps Restart=on-failure from relaunching the app over that shell.
+    # ExecStopPost helper: only exit 13 explicitly powers the Pi off.
+    # Exit 10 means "Exit to Terminal"; exit 11 is update restart; exit 12 reboot.
+    # Unexpected exit/crash does not cut the latch or power supply.
+    # RestartPreventExitStatus keeps Restart=on-failure from relaunching over terminal/reboot/power-off.
     # Exit 12 is "Reboot" from the Quit dialog: reboot instead of powering off
     # (also listed in RestartPreventExitStatus so the app isn't relaunched mid-reboot).
     # Exit 11 is "Apply & Restart" from the in-app updater (views/Update.qml):
@@ -295,8 +310,10 @@ elif [ "${EXIT_STATUS:-}" = "11" ]; then
     :   # in-app update restart — Restart=on-failure brings the app back up
 elif [ "${EXIT_STATUS:-}" = "12" ]; then
     systemctl reboot
-else
+elif [ "${EXIT_STATUS:-}" = "13" ]; then
     systemctl poweroff
+else
+    :   # Unexpected crash/exit: do not cut the latch or power supply.
 fi
 STOP_HELPER
     sudo chmod +x /usr/local/bin/siwwm-stop
