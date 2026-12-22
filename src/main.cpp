@@ -19,6 +19,7 @@
 #include "modules/jellyfin/JellyfinBackend.h"
 #include "modules/emby/EmbyBackend.h"
 #include "modules/ambient_mode/AmbientModeBackend.h"
+#include "modules/tv/TvBackend.h"
 #include "modules/nfc_reader/NfcReaderBackend.h"
 #include "modules/youtube/YouTubeBackend.h"
 #include "modules/weather/WeatherBackend.h"
@@ -155,6 +156,7 @@ int main(int argc, char *argv[]) {
     JellyfinBackend     jellyfinBackend(appRoot, dataRoot);
     EmbyBackend         embyBackend(appRoot, dataRoot);
     AmbientModeBackend  ambientMode(dataRoot);
+    TvBackend           tvBackend(dataRoot);
     NfcReaderBackend    nfcReader(appRoot, dataRoot, &appCore);
     YouTubeBackend      youtubeBackend(appRoot, dataRoot);
     WeatherBackend      weatherBackend(appRoot, dataRoot);
@@ -221,6 +223,7 @@ int main(int argc, char *argv[]) {
     appCore.registerModule("com.240mp.jellyfin",     "jellyfinBackend",    &jellyfinBackend, ctx);
     appCore.registerModule("com.240mp.emby",         "embyBackend",        &embyBackend, ctx);
     appCore.registerModule("com.240mp.ambient_mode", "ambientModeBackend", &ambientMode, ctx);
+    appCore.registerModule("com.240mp.tv",            "tvBackend",          &tvBackend,    ctx);
     appCore.registerModule("com.240mp.nfc_reader",   "nfcReaderBackend",   &nfcReader,   ctx);
     appCore.registerModule("com.240mp.youtube",      "youtubeBackend",     &youtubeBackend, ctx);
     appCore.registerModule("com.240mp.weather",      "weatherBackend",     &weatherBackend, ctx);

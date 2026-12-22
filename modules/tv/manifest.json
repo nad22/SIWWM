@@ -1,0 +1,20 @@
+{
+  "id": "com.240mp.tv",
+  "name": "TV",
+  "icon": "assets/images/logo.svg",
+  "entry_point_qml": "views/Root.qml",
+  "settings": [
+    {
+      "key": "enabled",
+      "label": "ENABLED",
+      "type": "toggle",
+      "default": "ON"
+    },
+    {
+      "key": "media_directory",
+      "label": "TV Media Directory",
+      "type": "directory_browser",
+      "default": ""
+    }
+  ]
+}

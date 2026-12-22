@@ -108,7 +108,12 @@ void AppCore::scan_for_modules() {
         QVariantMap entry;
         entry["name"]        = m.name;
         entry["entry_point"] = entryPoint;
-        displayData.append(entry);
+        if (m.id == "com.240mp.tv") {
+            const int tvIndex = qMin(2, displayData.size());
+            displayData.insert(tvIndex, entry);
+        } else {
+            displayData.append(entry);
+        }
         qDebug("[AppCore] Module: %s -> %s", qPrintable(m.name), qPrintable(entryPoint));
     }
 
