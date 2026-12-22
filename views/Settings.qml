@@ -78,6 +78,16 @@ FocusScope {
         }
         items.push({
             type: "list_single",
+            key: "ui_aspect",
+            label: "User Interface",
+            options: ["16:9", "4:3"],
+            value: appSettings["ui_aspect"] || "16:9",
+            description: "Fit the complete user interface to 16:9 or 4:3",
+            moduleId: ""
+        })
+
+        items.push({
+            type: "list_single",
             key: "startup_module",
             label: "Start on Module",
             options: moduleOpts,

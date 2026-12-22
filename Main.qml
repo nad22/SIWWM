@@ -110,14 +110,24 @@ Window {
     property string surfaceColor:   (allThemes[currentTheme] || allThemes["Video 1"]).surface
     property string accentColor:    (allThemes[currentTheme] || allThemes["Video 1"]).accent
 
-    readonly property real sw: width
-    readonly property real sh: height
+    property string uiAspect: savedUiAspect()
+
+    readonly property real sw: uiArea.width
+    readonly property real sh: uiArea.height
+
+    function savedUiAspect() {
+        var cfg = appCore.get_settings()
+        var value = cfg.app && cfg.app.ui_aspect
+        return value === "4:3" ? "4:3" : "16:9"
+    }
 
     Connections {
         target: appCore
         function onAppSettingChanged(key, value) {
             if (key === "color_scheme") {
                 root.currentTheme = value
+            } else if (key === "ui_aspect") {
+                root.uiAspect = value === "4:3" ? "4:3" : "16:9"
             } else if (key === "screensaver_timeout") {
                 var sec = parseInt(value)
                 if (sec > 0) {
@@ -140,6 +150,7 @@ Window {
         // re-evaluating them then throws a TypeError (and would swap themes).
         root.allThemes = root.allThemes
         root.currentTheme = root.currentTheme
+        root.uiAspect = cfg.app && cfg.app.ui_aspect === "4:3" ? "4:3" : "16:9"
 
         // Here we only repair a saved "Custom" scheme whose file has gone away.
         if (root.currentTheme === "Custom" && !root.allThemes["Custom"]) {
@@ -243,6 +254,23 @@ Window {
                 root.dismissScreenSaver()
         }
     }
+
+    // --- ASPECT-RATIO UI AREA ---
+    Item {
+        id: uiArea
+        anchors.centerIn: parent
+        width: {
+            var ratio = root.uiAspect === "4:3" ? 4.0 / 3.0 : 16.0 / 9.0
+            var fitHeight = root.height
+            var fitWidth = fitHeight * ratio
+            return fitWidth <= root.width ? fitWidth : root.width
+        }
+        height: {
+            var ratio = root.uiAspect === "4:3" ? 4.0 / 3.0 : 16.0 / 9.0
+            var fitWidth = root.width
+            var fitHeight = fitWidth / ratio
+            return fitHeight <= root.height ? fitHeight : root.height
+        }
 
     // --- MODULE LOADER ---
     Loader {
@@ -382,5 +410,6 @@ Window {
             screenSaverActive = false
             moduleLoader.forceActiveFocus()
         }
+    }
     }
 }

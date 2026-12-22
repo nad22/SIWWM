@@ -60,7 +60,7 @@ QJsonObject AppCore::loadConfig() const {
     }
     // Return a sensible default if the file is missing or corrupt
     return QJsonObject{
-        {"app", QJsonObject{{"color_scheme","Video 1"}}},
+        {"app", QJsonObject{{"color_scheme","Video 1"}, {"ui_aspect","16:9"}}},
         {"modules", QJsonObject{}}
     };
 }
