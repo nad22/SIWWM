@@ -130,6 +130,14 @@ int main(int argc, char *argv[]) {
 
     AppCore             appCore(appRoot, dataRoot);
 
+    // Migration after removal of the 4:3 UI switch: an older install may still
+    // contain ui_aspect=4:3 and a 640x480 config.txt entry. Restore the normal
+    // HDMI mode once, persist 16:9, and leave the reboot to the user.
+    if (appCore.get_setting(QString(), "ui_aspect").toString().compare("4:3", Qt::CaseInsensitive) == 0) {
+        appCore.applyDisplayMode(QStringLiteral("16:9"));
+        appCore.save_setting(QString(), "ui_aspect", QStringLiteral("16:9"));
+    }
+
     // Which physical display the UI launches on. App-level "display_index"
     // (0 = primary screen, the previous hardcoded behaviour). Lets the UI open
     // on a secondary display without making it the OS primary. Applied on

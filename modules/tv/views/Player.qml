@@ -29,8 +29,7 @@ FocusScope {
     Connections {
         target: mpvController
         function onPlaybackEnded(finalPositionMs, finalDurationMs, reason) {
-            if (reason === "failed")
-                tvPlayer.goBack()
+            tvPlayer.goBack()
         }
     }
 
