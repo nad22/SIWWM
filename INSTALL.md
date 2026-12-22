@@ -1,41 +1,36 @@
-# Install 240-MP
+# SIWWM auf dem Raspberry Pi installieren
 
-## On a Raspberry Pi
+Diese Anleitung installiert SIWWM auf Raspberry Pi OS Lite (64-Bit), einschließlich NFC, GPIO-Tasten, OLED, Servos und ESP32-Bluetooth-Fernbedienung. Kodi und LibreELEC werden nicht benötigt.
 
-The following steps will set up an SD card for your Raspberry Pi with the latest version of 240-MP (and optionally set it up to autostart after boot).  
-
-Steps 1-4 are focused on setting up a new card with Raspberry Pi OS Lite (64-Bit) and include options for writing a config.txt that will output to a CRT or modern TV.  
-
-However, if you already have Raspberry Pi OS set up and working for your TV then the specific 240-MP install steps start at step 5.
+Wenn Raspberry Pi OS bereits eingerichtet ist, beginne direkt bei Schritt 5. Hardware-Overlays müssen bei allen Installationen aktiviert werden.
 
 ### Requirements
 
-- A RaspberryPi
-    - The [Pi 4](https://www.raspberrypi.com/products/raspberry-pi-4-model-b/) fits in a nice sweet spot of performance + composite out and its the model I use daily so its the model I am most familiar with. It supports 1080p H264/HEVC playback well on both a CRT and over HDMI.
-    - The [Pi 3B and 3B+](https://www.raspberrypi.com/products/raspberry-pi-3-model-b/) work well too with some caveats...  
-        - The default configuration for Pi 3 supports smooth 1080p H264 playback at the expense of removing crop functionality.  If crop is important for your use case on a Pi 3 then you can change the video decode settings with the caveat that 1080p H264 playback will no longer be smooth (720p and below  will still work well). The [hardware testing](https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing#raspberry-pi-3b) page has details on how to make that change.
-        - If you choose to boot a Pi 3/3B+ from USB mass storage instead of SD, some USB flash drives can hang during early boot. If that happens, try an SD card or a different USB drive first before assuming the 240-MP install is the issue.
-    - The [Pi 5](https://www.raspberrypi.com/products/raspberry-pi-5/) also works well but I've only tested over HDMI to a modern TV. The Pi 5 doesn't have a direct composite output port and one can be added through a mod but I don't have the hardware to test that.  I've added details to the [hardware testing](https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing#raspberry-pi-5) page if you'd like to explore that as an option.
-    - Full details on all models can be found on the [hardware testing](https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing) page on the wiki.  If you have a setup that is working for you and would like to help out others please add a comment to [this discussion](https://github.com/anthonycaccese/240-MP/discussions/44) so we can add it to the wiki.
-- SD Card (minimum of 4GB) with RaspberryPi OS already set up
-    - Note: 240-MP is only an application, it's not an OS so you will need to make sure you have an OS setup and working with the display you'd like to use. 
-    - In the below steps I provide an example using Raspberry Pi OS Lite that you can use to create a fresh SD card along with configs I've tested for CRT and HDMI output.
-- A keyboard to navigate
-- Internet Access (either WiFi or network cable will work)
+- Raspberry Pi 4B
+- Raspberry Pi OS Lite (64-Bit)
+- SSD oder SD-Karte mit mindestens 4 GB
+- SSD1309-OLED über I2C
+- Servos an GPIO12/GPIO13 über Hardware-PWM
+- GPIO-Taster und LOAD-/LOAD_STOP-Endschalter
+- Optional: PN532 oder PC/SC-NFC-Leser
+- Optional: ESP32-Fernbedienung `VCR_REMOTE`
+- Internetverbindung für die Installation
+- Tastatur für die Ersteinrichtung
+- Raspberry Pi OS Lite; SIWWM ersetzt weder das Betriebssystem noch Kodi
 
 ### Optional
 
-- A CRT TV and a composite cable
-    - Composite out is my recommended way to use 240-MP
-    - it will also work over HDMI as well so just select the config that works for your setup in step 2 below.
-    - This is the composite cable I use if you happen to have a CRT: https://www.adafruit.com/product/2881 (note: I've only tested composite on the Pi 3/4 - the Pi 5 works well over HDMI
-- USB remote control
-    - Keyboard input works well but if you want that experience of sitting back and playing video on a VCR then a remote will definitely help with that.
-    - I use this one: https://www.amazon.com/dp/B01FVUGPE8
-- USB game controller 
-    - Most controllers (Xbox, PlayStation, 8BitDo, NES-style, etc.) should work out of the box: D-pad/left stick to navigate, A to select, B to go back, Start for play/pause.  
-    - Controllers can be plugged in at any time, and the button mapping can be customized — see [BUILDING.md → Gamepad input](BUILDING.md#gamepad-input-inputcfg).
-    - If a controller isn't detected, make sure your user is in the `input` group: `sudo usermod -aG input $USER` then reboot.
+- CRT-Fernseher mit Composite-Ausgang
+- USB-Tastatur oder USB-Gamecontroller
+- ESP32-Fernbedienung `VCR_REMOTE`
+- PN532- oder PC/SC-NFC-Leser
+
+Controller werden über SDL erkannt. Falls ein Controller nicht erscheint, füge den Benutzer zur `input`-Gruppe hinzu:
+
+```bash
+sudo usermod -aG input $USER
+sudo reboot
+```
 
 ### Steps
 
@@ -110,6 +105,8 @@ However, if you already have Raspberry Pi OS set up and working for your TV then
     
     # --- Global ---
     [all]
+    dtparam=i2c_arm=on
+    dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
     ```
 
     or **Option 2: for HDMI out on a modern TV...**
@@ -167,6 +164,8 @@ However, if you already have Raspberry Pi OS set up and working for your TV then
     
     # --- Global ---
     [all]
+    dtparam=i2c_arm=on
+    dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
     ```
 
 3) Place the SD card in your Raspberry Pi and let it run through its first boot sequence
@@ -182,28 +181,47 @@ However, if you already have Raspberry Pi OS set up and working for your TV then
     - Expand filesystem: `Advanced Options > Expand Filesystem > Yes`
     - Select Finish and allow the Raspberry Pi to reboot
 
-5) After that completes SSH in again and run the following to install the latest version of 240-MP
+5) After that completes SSH in again and run the following to install the latest version of SIWWM
 
     ```bash
-    bash <(curl -fsSL https://github.com/anthonycaccese/240-mp/releases/latest/download/install.sh)
+    bash <(curl -fsSL https://github.com/nad22/SIWWM/releases/latest/download/install.sh)
     ```
 
     This will install all of the needed dependencies (note: over WiFi it will take about 20 mins to complete) 
 
     **Optional** 
     - You will get an option at the end of the install script that asks: `Install systemd autostart service? [y/N]` 
-    - If you type `Y` and press enter it will set up 240-MP to autostart when your Raspberry Pi boots to create a simple appliance experience (bascially a dedicated 240-MP device).
+    - If you type `Y` and press enter it will set up SIWWM to autostart when your Raspberry Pi boots.
     - If you choose that option please make sure to enter your primary user for the pi at the next prompt.  If you don't provide one it will set it up for the `Pi` user.
-    - If you ever need to inspect the autostart logs later, use `sudo journalctl -u 240mp -f`
+    - If you ever need to inspect the autostart logs later, use `sudo journalctl -u siwwm -f`
 
-At this point you can type `240mp` at any time to start up the app.  And if you installed the autostart service then the next time you boot your Pi it will boot directly into 240-MP.
+At this point you can type `siwwm` at any time to start up the app. The SIWWM launcher starts the compatible `240mp` binary internally.
+
+### Hardware aktivieren
+
+After the first reboot, activate the installed VCR hardware:
+
+```bash
+sudo reboot
+bash scripts/setup-nfc-reader.sh
+bluetoothctl
+```
+
+In `bluetoothctl`, pair and trust the ESP32 remote named `VCR_REMOTE`. Then verify the hardware configuration:
+
+```bash
+ls -l /dev/i2c-1
+cat /sys/class/pwm/pwmchip0/npwm
+```
+
+The `config/vcr-hardware.json` file in the SIWWM installation/data source maps the GPIO pins, OLED address, PWM channels and Bluetooth remote. Do not enable the GPIO pins with Kodi or LibreELEC services; SIWWM reads them directly.
 
 ### Post Install
 
 **Modules**
 
 - The Local Files module will be enabled by default and you can open settings to enable any other modules you would like to display.  
-- Please see the [modules section](https://github.com/anthonycaccese/240-MP/wiki#modules) in the wiki for details on any additional set up that may be needed for the modules you'd like to use.
+- Existing SIWWM modules can be enabled in Settings.
 
 **CRT Ouput**
 
@@ -216,7 +234,7 @@ At this point you can type `240mp` at any time to start up the app.  And if you 
 - By default, mpv assumes your display has square pixels (a ratio of 1). But for CRT output that ratio can distort the output slightly.
 - `monitorpixelaspect` tells MPV how to set the pixel aspect ratio (PAR) for your particular CRT and `0.888889` is a good starting ratio to try to address that distortion.
 - If that specific ratio doesn't look as you'd like on your CRT then please feel free to tweak it to best work for your set up using a 4:3 test pattern (I recommend adding one to the local files media directory for easy access if you need it).
-- For an explanation on PAR along with other values you can try for both NTSC and PAL set ups; please see [this wiki entry](https://en.wikipedia.org/wiki/Pixel_aspect_ratio#Introduction) and thank you to DVDCreep for the findings [here](https://github.com/anthonycaccese/240-MP/discussions/267) that helped work this out.
+- Adjust `monitorpixelaspect` as needed for the connected CRT and NTSC/PAL output mode.
 
 **Audio**
 
@@ -234,22 +252,22 @@ At this point you can type `240mp` at any time to start up the app.  And if you 
                 defaults.pcm.card "your-card-id"
                 defaults.ctl.card "your-card-id"
                 ```
-            - Every program on the Pi picks this up (not just 240-MP) so this is recommened if you want to set audio output for all applications you have running on your OS.  This works on Raspberry Pi OS Lite (the image these steps use), where plain ALSA is in charge of the `default` device.  If you are running a Desktop image instead then PipeWire typically owns `default` and you should pick your output there rather than in `/etc/asound.conf`.
+            - Every program on the Pi picks this up (not just SIWWM) so this is recommened if you want to set audio output for all applications you have running on your OS.  This works on Raspberry Pi OS Lite (the image these steps use), where plain ALSA is in charge of the `default` device.  If you are running a Desktop image instead then PipeWire typically owns `default` and you should pick your output there rather than in `/etc/asound.conf`.
         - **Option 2: change it for mpv only**
             - Create (or add to your existing) `~/.config/mpv/mpv.conf` and add a single line naming the device:
                 ```
                 audio-device=alsa/plughw:CARD=your-card-id,DEV=0
                 ```
             - Run `mpv --audio-device=help` to see the exact device strings mpv will accept and copy the one that matches your audio output device.
-    - In both options the change applies the next time playback starts and will cover every mpv instance that 240-MP launches.  Please see [ARCHITECTURE.md → How mpv flags are layered](ARCHITECTURE.md#how-mpv-flags-are-layered-the-precedence-cascade) for why audio output is left to your ALSA / mpv config rather than being set by 240-MP.
+    - In both options the change applies the next time playback starts and will cover every MPV instance that SIWWM launches.
 
 **Exit to Terminal**
 
-- If you have the autostart service installed, the Quit dialog gains `Reboot` and `Exit to Terminal` options alongside `Power Off`. `Reboot` restarts the Pi (and 240-MP comes back up via autostart). Choosing that will drop you to a login shell on the Pi instead of powering off, and leaves autostart intact for subsequent reboots. 
-- To get back into 240-MP from that shell you can do one of the following:
-    1. (*Recommended*) type `sudo systemctl start 240mp` to start up 240-MP and the autostart service again
+- If you have the autostart service installed, the Quit dialog gains `Reboot` and `Exit to Terminal` options alongside `Power Off`. `Reboot` restarts the Pi and SIWWM returns through autostart.
+- To get back into SIWWM from that shell:
+    1. (*Recommended*) type `sudo systemctl start siwwm`
     2. type `sudo reboot` to reboot and start up the device from scratch (which will also restart the autostart service)
-    3. type `240mp` which will relaunch the app unmanaged in your shell; here the Quit dialog shows the plain Yes/No menu and selecting Yes will just return you to the shell rather than powering off
+    3. type `siwwm` to relaunch the app unmanaged
 
 ### Update
 
@@ -262,7 +280,7 @@ At this point you can type `240mp` at any time to start up the app.  And if you 
 1) SSH into your Raspberry Pi
 2) Re-run the install script
     ```bash
-    bash <(curl -fsSL https://github.com/anthonycaccese/240-mp/releases/latest/download/install.sh)
+    bash <(curl -fsSL https://github.com/nad22/SIWWM/releases/latest/download/install.sh)
     ```
 3) When it asks to "`Install systemd autostart service? [y/N]`"
     - If you already have autostart set up please answer `Y` (that's needed to keep the app files owned by the service user, which in-app updates rely on)
@@ -272,100 +290,18 @@ At this point you can type `240mp` at any time to start up the app.  And if you 
 
 ### Uninstall
 
-1) If you'd like to remove 240-MP and continue to use your SD card for other things then you can run the following commands via terminal or over SSH:
+1) Remove SIWWM with:
 
     ```bash
-    sudo rm -rf /opt/240mp
-    sudo rm /usr/local/bin/240mp
+    sudo rm -rf /opt/siwwm
+    sudo rm /usr/local/bin/siwwm
     ```
 
 2) If you installed the autostart service and want to remove it then please run the running the following commands:
 
     ```bash
     sudo systemctl unmask getty@tty1.service autovt@.service
-    sudo systemctl disable 240mp.service
-    sudo rm -f /etc/systemd/system/240mp.service /etc/systemd/system/240mp-terminal.service /usr/local/bin/240mp-stop
+    sudo systemctl disable siwwm.service
+    sudo rm -f /etc/systemd/system/siwwm.service /etc/systemd/system/siwwm-terminal.service /usr/local/bin/siwwm-stop
     sudo systemctl daemon-reload
     ```
-
-## On macOS (ARM)
-
-If you don't have a Raspberry Pi and would like to try 240-MP, I also provide a build for macOS on Apple Silicon.  You can download a DMG archive from the latest release and run it on your mac following these steps...
-
-### Requirements
-
-- An Apple Silicon Mac running the latest version of macOS (it will not work on Intel based devices)
-- Internet Access (either WiFi or network cable will work)
-
-### Steps
-
-1. Download the DMG archive from the latest release
-2. Mount it and move the 240mp.app into your Applications folder
-3. Make sure you have mpv installed (240-MP requires MPV for playback): `brew install mpv`
-4. Double click 240-MP and it should open full screen
-
-### Post Install
-
-**Modules**
-
-- The Local Files module will be enabled by default and you can open settings to enable any other modules you would like to display. 
-- Please see the [modules section](https://github.com/anthonycaccese/240-MP/wiki#modules) in the wiki for details on any additional set up that may be needed for the modules you'd like to use.
-
-### Update
-
-**From within the app (recommended):** go to `Settings → Update`, check for updates, download, and choose Apply & Relaunch — the app will swap itself in `/Applications` and reopen on the new version. Your settings will be retained.
-
-Or manually:
-1. Download the DMG archive from the latest release
-2. Mount it and move the 240mp.app into your Applications folder to overwrite your existing version. *Your existing settings will be retained and it's safe to overwrite*
-
-### Uninstall
-
-- Remove it just like you would any application on macOS
-- Remove the configuration files in `~/Library/Application Support/240-MP/`
-
-## On SteamOS / Linux x86_64
-
-For **SteamOS** and other x86_64 Linux distros, 240-MP ships as an **AppImage**. mpv is bundled, so there is nothing else to install; it runs on stock SteamOS without any additional package installs.
-
-### Requirements
-
-- SteamOS or an x86_64 Linux machine running a graphical session: X11, or Wayland with XWayland available (the AppImage ships Qt's `xcb` platform plugin)
-- Internet access
-
-The AppImage carries its own copy of the Wayland client libraries and uses them only if the system has none, so X11-only distributions that ship no Wayland at all (e.g. Batocera and similar buildroot-based images) should be able to run it too.
-
-### Steps
-
-> **Note for SteamOS**: please switch to Desktop Mode for the following steps
-
-1. Download `240-MP-linux-x86_64.AppImage` from the [latest release](https://github.com/anthonycaccese/240-mp/releases/latest).
-2. In your file manager, right-click the file → **Properties → Permissions** → tick *Is executable* (or run `chmod +x` on it from terminal).
-3. Double-click to launch. The Local Files module is enabled by default; open Settings to enable others (see the [modules section](https://github.com/anthonycaccese/240-MP/wiki#modules) in the wiki for details on each).
-
-### Post Install
-
-**Modules**
-
-- The Local Files module will be enabled by default and you can open settings to enable any other modules you would like to display. 
-- Please see the [modules section](https://github.com/anthonycaccese/240-MP/wiki#modules) in the wiki for details on any additional set up that may be needed for the modules you'd like to use.
-
-**SteamOS Gaming Mode**
-
-- To run 240-MP from SteamOS Gaming Mode...
-- In Desktop Mode, open **Steam → Games → Add a Non-Steam Game to My Library**, click **Browse**, and select the 240-MP AppImage.
-- When in Gaming Mode it will appear in your library under "Non Steam Games".
-- There is a set of artwork available [here](https://github.com/anthonycaccese/240-MP/discussions/249#discussioncomment-18115953) that can be used for Gaming Mode grid display.
-
-### Update
-
-- **From within the app (recommended):** go to `Settings → Update`, check for updates, download, and choose Apply & Relaunch. 
-- The app verifies the download, swaps the new `.AppImage` over your current one in place (keeping a `.bak` of the previous version until the new one launches cleanly). 
-- In **Gaming Mode** the app needs to close after applying; so simply relaunch it from your Steam library to pick up the new version (the file path is unchanged, so your existing shortcut will still work). 
-- Your settings in `~/.local/share/240-MP/` are retained.
-- If the app is stored in a read-only location the in-app update can't write to then the update screen simply point you at the [Releases page](https://github.com/anthonycaccese/240-mp/releases/latest) to download and replace the `.AppImage` manually.
-
-### Uninstall
-
-- Delete the `.AppImage` file (and remove it from Steam if you added it as a non-Steam game)
-- Remove the configuration files in `~/.local/share/240-MP/`
