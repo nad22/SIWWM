@@ -88,10 +88,21 @@ echo ""
 read -r -p "Install systemd autostart service? [y/N] " AUTOSTART_REPLY
 SERVICE_USER=""
 if [[ "${AUTOSTART_REPLY}" =~ ^[Yy]$ ]]; then
-    read -r -p "Run service as user [default: pi]: " SERVICE_USER
-    SERVICE_USER="${SERVICE_USER:-pi}"
+    DEFAULT_USER="${SUDO_USER:-${USER}}"
+    read -r -p "Run service as user [default: ${DEFAULT_USER}]: " SERVICE_USER
+    SERVICE_USER="${SERVICE_USER:-${DEFAULT_USER}}"
+
+    if ! id -u "${SERVICE_USER}" >/dev/null 2>&1; then
+        echo "Error: Linux user '${SERVICE_USER}' does not exist."
+        exit 1
+    fi
 fi
-OWNER_USER="${SERVICE_USER:-$USER}"
+OWNER_USER="${SERVICE_USER:-${SUDO_USER:-${USER}}}"
+
+if ! id -u "${OWNER_USER}" >/dev/null 2>&1; then
+    echo "Error: Linux user '${OWNER_USER}' does not exist."
+    exit 1
+fi
 
 # ── Download tarball ───────────────────────────────────────────────────────────
 echo "Downloading ${TARBALL}..."
