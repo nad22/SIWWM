@@ -8,8 +8,9 @@
 #include <QDebug>
 
 namespace {
-const QStringList kVideoExts = {
-    "mp4", "mkv", "avi", "mov", "m4v", "webm", "wmv", "flv", "f4v", "mpg", "mpeg", "vob"
+const QStringList kVideoFilters = {
+    "*.mp4", "*.mkv", "*.avi", "*.mov", "*.m4v", "*.webm",
+    "*.wmv", "*.flv", "*.f4v", "*.mpg", "*.mpeg", "*.vob"
 };
 }
 
@@ -44,7 +45,7 @@ QVariantList TvBackend::getVideoFiles() const {
         return result;
     }
 
-    const QFileInfoList files = dir.entryInfoList(kVideoExts, QDir::Files, QDir::Name);
+    const QFileInfoList files = dir.entryInfoList(kVideoFilters, QDir::Files, QDir::Name);
     qInfo("[TV] media directory=%s files=%lld", qPrintable(m_mediaRoot),
           static_cast<long long>(files.size()));
     for (const QFileInfo &file : files) {

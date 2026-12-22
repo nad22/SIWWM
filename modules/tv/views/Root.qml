@@ -5,6 +5,7 @@ FocusScope {
 
     signal goBack()
 
+    property var navParams: ({})
     property var playlist: []
     property var randomDeck: []
     property string currentPath: ""
