@@ -242,8 +242,7 @@ fi
 
 DISPLAY_OWNER="${OWNER_USER}"
 sudo tee /etc/sudoers.d/siwwm-display-mode > /dev/null << SUDOERS
-${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/local/libexec/siwwm-display-mode 4:3
-${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/local/libexec/siwwm-display-mode 16:9
+${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/local/libexec/siwwm-display-mode *
 SUDOERS
 sudo chmod 0440 /etc/sudoers.d/siwwm-display-mode
 sudo visudo -c >/dev/null
