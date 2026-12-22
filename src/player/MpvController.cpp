@@ -532,7 +532,7 @@ void MpvController::setUiAspect(const QString &aspect) {
     const QString ratio = aspect.compare(QStringLiteral("4:3"), Qt::CaseInsensitive) == 0
                               ? QStringLiteral("4:3")
                               : QStringLiteral("16:9");
-    sendCommand({"set", "video-aspect-override", ratio});
+    sendCommand({"set_property", "video-aspect-override", ratio});
 }
 
 void MpvController::sendKey(const QString &key) {

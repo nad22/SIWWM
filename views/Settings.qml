@@ -82,7 +82,7 @@ FocusScope {
             label: "User Interface",
             options: ["16:9", "4:3"],
             value: appSettings["ui_aspect"] || "16:9",
-            description: "Set the actual UI and video output aspect ratio",
+            description: "4:3 fits the UI and MPV video to 4:3. HDMI remains 16:9 unless the OS/EDID mode is 4:3",
             moduleId: ""
         })
 

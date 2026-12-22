@@ -112,8 +112,8 @@ Window {
 
     property string uiAspect: savedUiAspect()
 
-    readonly property real sw: width
-    readonly property real sh: height
+    readonly property real sw: uiArea.width
+    readonly property real sh: uiArea.height
 
     function savedUiAspect() {
         var cfg = appCore.get_settings()
@@ -255,6 +255,26 @@ Window {
         }
     }
 
+    // --- ASPECT-RATIO UI AREA ---
+    // The app layout is fitted inside a real 4:3 or 16:9 logical area.
+    // This cannot change the HDMI/DRM raster itself; it determines how the
+    // Qt UI and MPV presentation are arranged on that raster.
+    Item {
+        id: uiArea
+        anchors.centerIn: parent
+        width: {
+            var ratio = root.uiAspect === "4:3" ? 4.0 / 3.0 : 16.0 / 9.0
+            var fitHeight = root.height
+            var fitWidth = fitHeight * ratio
+            return fitWidth <= root.width ? fitWidth : root.width
+        }
+        height: {
+            var ratio = root.uiAspect === "4:3" ? 4.0 / 3.0 : 16.0 / 9.0
+            var fitWidth = root.width
+            var fitHeight = fitWidth / ratio
+            return fitHeight <= root.height ? fitHeight : root.height
+        }
+
     // --- MODULE LOADER ---
     Loader {
         id: moduleLoader;
@@ -393,5 +413,6 @@ Window {
             screenSaverActive = false
             moduleLoader.forceActiveFocus()
         }
+    }
     }
 }
