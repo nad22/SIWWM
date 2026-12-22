@@ -177,12 +177,6 @@ int main(int argc, char *argv[]) {
     QObject::connect(&inputManager, &InputManager::mpvKeyRequested,
                      &mpvController, &MpvController::sendKey);
 
-    QObject::connect(&appCore, &AppCore::appSettingChanged,
-                     &mpvController, [&mpvController](const QString &key, const QString &value) {
-                         if (key == "ui_aspect")
-                             mpvController.setUiAspect(value);
-                     });
-
     QObject::connect(&mpvController, &MpvController::positionChanged,
                      &vcrHardware, [&vcrHardware, &mpvController](int position) {
                          vcrHardware.setPlaybackState("PLAY", position / 1000,

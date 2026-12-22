@@ -78,16 +78,6 @@ FocusScope {
         }
         items.push({
             type: "list_single",
-            key: "ui_aspect",
-            label: "User Interface",
-            options: ["16:9", "4:3"],
-            value: appSettings["ui_aspect"] || "16:9",
-            description: "4:3 configures the OS raster and MPV output for a reboot. HDMI needs a 4:3 EDID/raster mode",
-            moduleId: ""
-        })
-
-        items.push({
-            type: "list_single",
             key: "startup_module",
             label: "Start on Module",
             options: moduleOpts,
