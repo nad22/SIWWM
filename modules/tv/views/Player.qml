@@ -6,6 +6,8 @@ FocusScope {
     signal goBack()
 
     property var playlist: []
+    property var randomDeck: []
+    property string currentPath: ""
 
     focus: true
 
@@ -26,10 +28,37 @@ FocusScope {
         }
     }
 
+    function refillDeck() {
+        randomDeck = playlist.slice()
+        for (var i = randomDeck.length - 1; i > 0; --i) {
+            var j = Math.floor(Math.random() * (i + 1))
+            var temp = randomDeck[i]
+            randomDeck[i] = randomDeck[j]
+            randomDeck[j] = temp
+        }
+    }
+
+    function playNext() {
+        if (randomDeck.length === 0)
+            refillDeck()
+        if (randomDeck.length === 0)
+            return
+
+        var item = randomDeck.shift()
+        currentPath = item.path
+        mpvController.loadAndPlay(currentPath, 0.0, 0, -1, [], [], true,
+                                  -1, 0.0, "", false, "", false,
+                                  [], 0.0, false, [])
+    }
+
     Connections {
         target: mpvController
         function onPlaybackEnded(finalPositionMs, finalDurationMs, reason) {
-            tvPlayer.goBack()
+            if (reason === "eof") {
+                playNext()
+            } else {
+                tvPlayer.goBack()
+            }
         }
     }
 
@@ -40,10 +69,8 @@ FocusScope {
             return
         }
 
-        var paths = playlist.map(function(item) { return item.path })
-        mpvController.loadAndPlay(paths[0], 0.0, 0, -1, [], [], true, 0,
-                                  0.0, "", false, "ambient", true, [], 0.0,
-                                  false, [], "", paths.slice(1))
+        refillDeck()
+        playNext()
     }
 
     Rectangle {
