@@ -29,23 +29,6 @@ if(NOT APPLE)
     endif()
 endif()
 
-# PC/SC for the NFC reader module. Optional: the module's other driver talks to
-# a PN532 over USB serial through plain termios, so readers still work without
-# it — which is what makes the NFC module usable on immutable distros where
-# pcscd cannot be installed. macOS ships PCSC.framework with the OS; Linux needs
-# libpcsclite-dev.
-if(APPLE)
-    find_library(PCSC_LIBRARIES PCSC)
-    if(PCSC_LIBRARIES)
-        set(PCSC_FOUND TRUE)
-    endif()
-else()
-    pkg_check_modules(PCSC IMPORTED_TARGET libpcsclite)
-endif()
-if(NOT PCSC_FOUND)
-    message(STATUS "PC/SC not found — NFC reader module will build with PN532 USB serial support only")
-endif()
-
 if(APPLE)
     enable_language(OBJCXX)
 endif()
@@ -60,10 +43,6 @@ add_executable(240mp
     src/modules/ambient_mode/AmbientModeBackend.cpp
     src/modules/tv/TvBackend.cpp
     src/modules/youtube/YouTubeBackend.cpp
-    src/modules/nfc_reader/NfcReaderBackend.cpp
-    src/modules/nfc_reader/PcscDriver.cpp
-    src/modules/nfc_reader/Pn532SerialDriver.cpp
-    src/modules/nfc_reader/SerialPort.cpp
     src/modules/weather/WeatherBackend.cpp
     src/modules/scripts/ScriptsBackend.cpp
     src/modules/scripts/ScriptLauncher.cpp
@@ -97,15 +76,6 @@ target_link_libraries(240mp PRIVATE
 
 if(APPLE)
     target_link_libraries(240mp PRIVATE "-framework AppKit")
-endif()
-
-if(PCSC_FOUND)
-    target_compile_definitions(240mp PRIVATE MP240_NFC_PCSC_AVAILABLE=1)
-    if(APPLE)
-        target_link_libraries(240mp PRIVATE ${PCSC_LIBRARIES})
-    else()
-        target_link_libraries(240mp PRIVATE PkgConfig::PCSC)
-    endif()
 endif()
 
 if(NOT APPLE)

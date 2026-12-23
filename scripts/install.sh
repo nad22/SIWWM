@@ -49,7 +49,6 @@ sudo apt-get install -y \
     qml6-module-qtquick-window \
     qml6-module-qtquick-effects \
     libsdl2-2.0-0 \
-    libpcsclite1 \
     bluez \
     i2c-tools \
     gpiod \
@@ -114,11 +113,54 @@ if ! id -u "${OWNER_USER}" >/dev/null 2>&1; then
     exit 1
 fi
 
-# ── Download tarball ───────────────────────────────────────────────────────────
-echo "Downloading ${TARBALL}..."
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
 
+# ── Zaparoo Core ──────────────────────────────────────────────────────────────
+# Zaparoo is the sole NFC/RFID reader and mapping service. Run the official
+# Linux installer as the SIWWM owner so it creates the user systemd service.
+echo "Installing Zaparoo Core..."
+curl -fsSL -o "${TMP_DIR}/zaparoo-install.sh" "https://zaparoo.org/install.sh" 2>/dev/null || true
+if [ -s "${TMP_DIR}/zaparoo-install.sh" ]; then
+    sudo -u "${OWNER_USER}" -H bash "${TMP_DIR}/zaparoo-install.sh"
+else
+    echo "Warning: Zaparoo installer download failed; install manually with:"
+    echo "  curl -fsSL https://zaparoo.org/install.sh | bash"
+fi
+
+# Add a SIWWM handoff marker for Zaparoo launcher hooks. Core executes the
+# allowlisted touch command as the selected SIWWM user.
+OWNER_HOME=$(sudo -u "${OWNER_USER}" -H sh -c 'printf %s "$HOME"')
+ZAPAROO_CONFIG="${OWNER_HOME}/.config/zaparoo/config.toml"
+HANDOFF_MARKER="${OWNER_HOME}/.local/share/SIWWM/zaparoo_handoff"
+sudo -u "${OWNER_USER}" -H mkdir -p "$(dirname "${ZAPAROO_CONFIG}")" "$(dirname "${HANDOFF_MARKER}")"
+if [ ! -f "${ZAPAROO_CONFIG}" ]; then
+    sudo -u "${OWNER_USER}" -H tee "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_CONFIG
+[launchers]
+before_media_start = "**execute:touch ${HANDOFF_MARKER}||**delay:1000"
+
+[zapscript]
+allow_execute = ["touch ${HANDOFF_MARKER}"]
+ZAPAROO_CONFIG
+else
+    if ! grep -q 'before_media_start' "${ZAPAROO_CONFIG}"; then
+        sudo -u "${OWNER_USER}" -H tee -a "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_CONFIG_APPEND
+
+[launchers]
+before_media_start = "**execute:touch ${HANDOFF_MARKER}||**delay:1000"
+ZAPAROO_CONFIG_APPEND
+    fi
+    if ! grep -q 'allow_execute' "${ZAPAROO_CONFIG}"; then
+        sudo -u "${OWNER_USER}" -H tee -a "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_ZAPSCRIPT_APPEND
+
+[zapscript]
+allow_execute = ["touch ${HANDOFF_MARKER}"]
+ZAPAROO_ZAPSCRIPT_APPEND
+    fi
+fi
+
+# ── Download tarball ───────────────────────────────────────────────────────────
+echo "Downloading ${TARBALL}..."
 curl -fsSL -o "${TMP_DIR}/${TARBALL}" "${DOWNLOAD_URL}"
 
 # ── Extract to install directory ───────────────────────────────────────────────

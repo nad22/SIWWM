@@ -23,7 +23,7 @@ jobs:
             build-essential cmake qt6-base-dev qt6-declarative-dev \
             libqt6svg6 qt6-svg-dev qml6-module-qtquick \
             qml6-module-qtquick-controls qml6-module-qtquick-window \
-            libdrm-dev libssl-dev libsdl2-dev libpcsclite-dev libbluetooth-dev
+            libdrm-dev libssl-dev libsdl2-dev libbluetooth-dev
 
       - name: Configure
         run: |
@@ -83,7 +83,6 @@ jobs:
             artifacts/tarball-linux-arm64/*.tar.gz
             artifacts/SHA256SUMS
             scripts/install.sh
-            scripts/setup-nfc-reader.sh
             scripts/siwwm-display-mode
           body: |
             ## SIWWM ${{ github.ref_name }}

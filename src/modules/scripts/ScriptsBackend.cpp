@@ -28,7 +28,7 @@ ScriptsBackend::ScriptsBackend(const QString &appRoot, const QString &dataRoot,
 
     // Read the configured directory straight from config.json — AppCore isn't
     // available to backends at construction time. Same approach as
-    // AmbientModeBackend / NfcReaderBackend.
+    // AmbientModeBackend.
     QString configured;
     QFile f(m_dataRoot + "/config.json");
     if (f.open(QIODevice::ReadOnly)) {

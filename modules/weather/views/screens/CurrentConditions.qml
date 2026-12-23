@@ -34,8 +34,7 @@ Item {
     //
     // Tinted at runtime rather than shipped coloured — the app has a custom
     // colour scheme feature, and a baked-in colour would be wrong the moment
-    // anyone changes theme. Same hidden-Image + MultiEffect pattern as
-    // nfc_reader/views/Items.qml.
+    // anyone changes theme. Uses the same hidden-Image + MultiEffect pattern.
     Item {
         id: icon
         anchors.right: parent.right
