@@ -136,6 +136,55 @@ bool VcrHardwareController::writeSysfsValue(const QString &path, const QString &
     return file.write(value.toLatin1()) >= 0;
 }
 
+int VcrHardwareController::resolveGpioPin(int bcmPin) {
+#ifdef Q_OS_LINUX
+    struct ChipInfo { int base; int ngpio; QString label; };
+    QVector<ChipInfo> chips;
+    QDir gpioDir("/sys/class/gpio");
+    const QStringList names = gpioDir.entryList({"gpiochip*"}, QDir::Dirs);
+    for (const QString &name : names) {
+        QString baseValue;
+        QString ngpioValue;
+        QString label;
+        const QString chipDir = "/sys/class/gpio/" + name;
+        readSysfsValue(chipDir + "/base", baseValue);
+        readSysfsValue(chipDir + "/ngpio", ngpioValue);
+        readSysfsValue(chipDir + "/label", label);
+        bool baseOk = false;
+        bool ngpioOk = false;
+        const int base = baseValue.toInt(&baseOk);
+        const int ngpio = ngpioValue.toInt(&ngpioOk);
+        if (baseOk && ngpioOk && ngpio > 0)
+            chips.append({base, ngpio, label.toLower()});
+    }
+
+    for (const ChipInfo &chip : chips) {
+        if (chip.base <= bcmPin && bcmPin < chip.base + chip.ngpio)
+            return bcmPin;
+    }
+
+    for (const ChipInfo &chip : chips) {
+        if (!chip.label.contains("pinctrl"))
+            continue;
+        const int candidate = chip.base + bcmPin;
+        for (const ChipInfo &other : chips) {
+            if (other.base <= candidate && candidate < other.base + other.ngpio)
+                return candidate;
+        }
+    }
+    for (const ChipInfo &chip : chips) {
+        if (!chip.label.contains("bcm") && !chip.label.contains("raspberry"))
+            continue;
+        const int candidate = chip.base + bcmPin;
+        for (const ChipInfo &other : chips) {
+            if (other.base <= candidate && candidate < other.base + other.ngpio)
+                return candidate;
+        }
+    }
+#endif
+    return bcmPin;
+}
+
 bool VcrHardwareController::exportGpio(int pin) {
 #ifdef Q_OS_LINUX
     const QString gpioDir = QString("/sys/class/gpio/gpio%1").arg(pin);
@@ -172,9 +221,11 @@ void VcrHardwareController::initButtons() {
         if (pin < 0)
             continue;
 
-        if (!exportGpio(pin))
+        const int resolvedPin = resolveGpioPin(pin);
+        if (!exportGpio(resolvedPin))
             continue;
-        const QString base = QString("/sys/class/gpio/gpio%1").arg(pin);
+        qInfo("[vcr.hardware] GPIO mapping BCM%d -> sysfs GPIO%d", pin, resolvedPin);
+        const QString base = QString("/sys/class/gpio/gpio%1").arg(resolvedPin);
         if (!writeSysfsValue(base + "/direction", "in"))
             continue;
 
@@ -183,7 +234,7 @@ void VcrHardwareController::initButtons() {
         writeSysfsValue(base + "/active_low", "0");
         ButtonMapping button;
         button.name = name;
-        button.pin = pin;
+        button.pin = resolvedPin;
         button.event = events.value(name, name.toUpper());
         button.debounceMs = name == "eject" ? 80 : (name == "load_endstop" ? 30 : 50);
         button.activeLow = true;

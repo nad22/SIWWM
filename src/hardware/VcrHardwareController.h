@@ -72,6 +72,7 @@ private:
     bool readSysfsValue(const QString &path, QString &value) const;
     bool writeSysfsValue(const QString &path, const QString &value) const;
     bool exportGpio(int pin);
+    int resolveGpioPin(int bcmPin);
 
     bool initPwmChannel(const QString &chipDir,
                         int channel,
