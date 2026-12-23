@@ -100,6 +100,30 @@ PWM_RULES
 sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=pwm
 
+sudo tee /usr/local/libexec/siwwm-pwm-prepare > /dev/null << 'PWM_HELPER'
+#!/bin/sh
+set -eu
+chip=${1:-}
+channel=${2:-}
+case "$chip" in pwmchip[0-9]) ;; *) exit 2 ;; esac
+case "$channel" in 0|1) ;; *) exit 2 ;; esac
+chip_dir="/sys/class/pwm/$chip"
+channel_dir="$chip_dir/pwm$channel"
+[ -d "$chip_dir" ] || exit 1
+if [ ! -d "$channel_dir" ]; then
+    printf '%s' "$channel" > "$chip_dir/export" 2>/dev/null || true
+fi
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    [ -d "$channel_dir" ] && break
+    sleep 0.1
+done
+[ -d "$channel_dir" ] || exit 1
+chgrp gpio "$channel_dir" "$channel_dir/enable" "$channel_dir/period" "$channel_dir/duty_cycle" 2>/dev/null || true
+chmod 0770 "$channel_dir" 2>/dev/null || true
+chmod 0660 "$channel_dir/enable" "$channel_dir/period" "$channel_dir/duty_cycle"
+PWM_HELPER
+sudo chmod 0755 /usr/local/libexec/siwwm-pwm-prepare
+
 # ── Choose install owner ──────────────────────────────────────────────────────
 # Asked up front so the extract step can hand /opt/siwwm to the user the app
 # will run as — the launcher applies in-app staged updates there without root.
@@ -431,6 +455,7 @@ fi
 DISPLAY_OWNER="${OWNER_USER}"
 sudo tee /etc/sudoers.d/siwwm-display-mode > /dev/null << SUDOERS
 ${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/local/libexec/siwwm-display-mode *
+${DISPLAY_OWNER} ALL=(root) NOPASSWD: /usr/local/libexec/siwwm-pwm-prepare *
 SUDOERS
 sudo chmod 0440 /etc/sudoers.d/siwwm-display-mode
 

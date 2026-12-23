@@ -1001,6 +1001,7 @@ bool VcrHardwareController::initPwmChannel(const QString &chipDir,
                                            QString &channelDir) {
 #ifdef Q_OS_LINUX
     channelDir = chipDir + QString("/pwm%1").arg(channel);
+    preparePwmChannel(QFileInfo(chipDir).fileName(), channel);
     if (!QDir(channelDir).exists()) {
         const bool exportOk = writeSysfsValue(chipDir + "/export", QString::number(channel));
         qInfo("[vcr.hardware] PWM export channel=%d result=%d", channel, exportOk ? 1 : 0);
@@ -1031,6 +1032,31 @@ bool VcrHardwareController::initPwmChannel(const QString &chipDir,
     return true;
 #else
     Q_UNUSED(chipDir); Q_UNUSED(channel); Q_UNUSED(periodNs); channelDir.clear();
+    return false;
+#endif
+}
+
+bool VcrHardwareController::preparePwmChannel(const QString &chip, int channel) {
+#ifdef Q_OS_LINUX
+    const QString helper = QStringLiteral("/usr/local/libexec/siwwm-pwm-prepare");
+    if (!QFileInfo::exists(helper))
+        return false;
+    QProcess process;
+    process.start(QStringLiteral("/usr/bin/sudo"),
+                  {QStringLiteral("-n"), helper, chip, QString::number(channel)});
+    if (!process.waitForStarted(1000) || !process.waitForFinished(3000))
+        return false;
+    if (process.exitCode() != 0) {
+        qWarning("[vcr.hardware] PWM prepare failed chip=%s channel=%d: %s",
+                 qPrintable(chip), channel,
+                 qPrintable(QString::fromUtf8(process.readAllStandardError()).trimmed()));
+        return false;
+    }
+    qInfo("[vcr.hardware] PWM prepared chip=%s channel=%d", qPrintable(chip), channel);
+    return true;
+#else
+    Q_UNUSED(chip);
+    Q_UNUSED(channel);
     return false;
 #endif
 }

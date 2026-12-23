@@ -87,6 +87,7 @@ private:
                         int channel,
                         int periodNs,
                         QString &channelDir);
+    bool preparePwmChannel(const QString &chip, int channel);
     bool setPwmPulse(const QString &channelDir, int pulseUs);
     void applyDisplayBrightness(int value);
     bool saveHardwareConfig();
