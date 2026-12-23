@@ -6,6 +6,7 @@
 #include <QString>
 #include <QHash>
 
+#include <memory>
 #include <vector>
 
 class VcrHardwareController : public QObject {
@@ -88,7 +89,6 @@ private:
                         QString &channelDir);
     bool setPwmPulse(const QString &channelDir, int pulseUs);
     void applyDisplayBrightness(int value);
-    bool writeDisplayCommand(unsigned char command);
     bool saveHardwareConfig();
 
     void renderDisplay();
@@ -124,9 +124,11 @@ private:
     std::vector<ButtonMapping> m_buttons;
     bool m_buttonsAvailable = false;
 
-    int m_i2cFd = -1;
+    struct DisplayIoState;
+    std::shared_ptr<DisplayIoState> m_displayIo;
     int m_i2cAddress = 0x3C;
     bool m_displayAvailable = false;
+    bool m_displayStallLogged = false;
     std::vector<unsigned char> m_displayBuffer;
     int m_displayBrightness = 207;
     int m_displayDimBrightness = 8;

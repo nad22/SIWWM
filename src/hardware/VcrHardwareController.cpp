@@ -14,8 +14,13 @@
 #include <QDebug>
 
 #include <cmath>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <cerrno>
+#include <mutex>
+#include <thread>
 #include <QtMath>
 
 #ifdef Q_OS_LINUX
@@ -34,6 +39,11 @@
 namespace {
 constexpr int kI2cSlave = 0x0703;
 
+qint64 steadyMilliseconds() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 const QHash<QChar, QString> kFont3x5 = {
     {' ', "000000000000000"}, {'-', "000111000000000"}, {':', "000010000010000"},
     {'0', "111101101101111"}, {'1', "010110010010111"}, {'2', "111001111100111"},
@@ -50,6 +60,18 @@ const QHash<QChar, QString> kFont3x5 = {
     {'X', "101101010101101"}, {'Y', "101101010010010"}, {'Z', "111001010100111"}
 };
 }
+
+struct VcrHardwareController::DisplayIoState {
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::vector<unsigned char> frame;
+    int brightness = 0;
+    bool framePending = false;
+    bool brightnessPending = false;
+    bool stopping = false;
+    std::atomic<bool> failed{false};
+    std::atomic<qint64> writeStartedMs{0};
+};
 
 VcrHardwareController::VcrHardwareController(const QString &appRoot,
                                              const QString &dataRoot,
@@ -88,10 +110,13 @@ VcrHardwareController::VcrHardwareController(const QString &appRoot,
 
 VcrHardwareController::~VcrHardwareController() {
     closeRemote();
-#ifdef Q_OS_LINUX
-    if (m_i2cFd >= 0)
-        ::close(m_i2cFd);
-#endif
+    if (m_displayIo) {
+        {
+            std::lock_guard<std::mutex> lock(m_displayIo->mutex);
+            m_displayIo->stopping = true;
+        }
+        m_displayIo->changed.notify_one();
+    }
 }
 
 void VcrHardwareController::loadConfig() {
@@ -543,33 +568,86 @@ void VcrHardwareController::initDisplay() {
     if (!ok)
         parsed = 0x3C;
 
-    m_i2cFd = ::open(qPrintable(QString("/dev/i2c-%1").arg(bus)), O_RDWR);
-    if (m_i2cFd < 0) {
-        qWarning("[vcr.hardware] SSD1309 I2C bus %d unavailable", bus);
-        return;
-    }
-    if (::ioctl(m_i2cFd, kI2cSlave, parsed) < 0) {
-        qWarning("[vcr.hardware] SSD1309 address 0x%02X unavailable", parsed);
-        ::close(m_i2cFd);
-        m_i2cFd = -1;
-        return;
-    }
-
-    const unsigned char commands[] = {
-        0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40,
-        0x8D, 0x14, 0x20, 0x00, 0xA1, 0xC8, 0xDA, 0x12,
-        0x81, 0x00, 0xD9, 0xF1, 0xDB, 0x40, 0xA4, 0xA6, 0xAF
-    };
-    for (unsigned char command : commands)
-        writeDisplayCommand(command);
+    m_displayIo = std::make_shared<DisplayIoState>();
+    const auto io = m_displayIo;
+    std::thread([io, bus, parsed] {
+        const QString path = QString("/dev/i2c-%1").arg(bus);
+        const int fd = ::open(qPrintable(path), O_RDWR);
+        if (fd < 0) {
+            qWarning("[vcr.display] cannot open %s: %s", qPrintable(path), std::strerror(errno));
+            io->failed = true;
+            return;
+        }
+        if (::ioctl(fd, kI2cSlave, parsed) < 0) {
+            qWarning("[vcr.display] cannot select address 0x%02X: %s", parsed, std::strerror(errno));
+            io->failed = true;
+            ::close(fd);
+            return;
+        }
+        const auto writePacket = [io, fd](const unsigned char *data, size_t size) {
+            io->writeStartedMs = steadyMilliseconds();
+            const ssize_t written = ::write(fd, data, size);
+            io->writeStartedMs = 0;
+            if (written != static_cast<ssize_t>(size)) {
+                qWarning("[vcr.display] I2C write failed: %s", std::strerror(errno));
+                io->failed = true;
+                return false;
+            }
+            return true;
+        };
+        const unsigned char commands[] = {
+            0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40,
+            0x8D, 0x14, 0x20, 0x00, 0xA1, 0xC8, 0xDA, 0x12,
+            0x81, 0x00, 0xD9, 0xF1, 0xDB, 0x40, 0xA4, 0xA6, 0xAF
+        };
+        for (unsigned char command : commands) {
+            const unsigned char data[] = {0x00, command};
+            if (!writePacket(data, sizeof(data))) {
+                ::close(fd);
+                return;
+            }
+        }
+        for (;;) {
+            std::vector<unsigned char> frame;
+            int brightness = -1;
+            {
+                std::unique_lock<std::mutex> lock(io->mutex);
+                io->changed.wait(lock, [&] { return io->stopping || io->framePending || io->brightnessPending; });
+                if (io->stopping)
+                    break;
+                if (io->brightnessPending) {
+                    brightness = io->brightness;
+                    io->brightnessPending = false;
+                }
+                if (io->framePending) {
+                    frame.swap(io->frame);
+                    io->framePending = false;
+                }
+            }
+            if (brightness >= 0) {
+                const unsigned char data[] = {0x00, 0x81, static_cast<unsigned char>(brightness)};
+                if (!writePacket(data, sizeof(data)))
+                    break;
+            }
+            for (int page = 0; page < 8 && !frame.empty(); ++page) {
+                const unsigned char prefix[] = {0x00, static_cast<unsigned char>(0xB0 + page), 0x00, 0x10};
+                unsigned char packet[129];
+                packet[0] = 0x40;
+                std::memcpy(packet + 1, frame.data() + page * 128, 128);
+                if (!writePacket(prefix, sizeof(prefix)) || !writePacket(packet, sizeof(packet)))
+                    break;
+            }
+            if (io->failed)
+                break;
+        }
+        ::close(fd);
+    }).detach();
 
     m_i2cAddress = parsed;
     m_displayAvailable = true;
     applyDisplayBrightness(m_displayBrightness);
     m_nextPixelShiftMs = QDateTime::currentMSecsSinceEpoch() + 60000;
     renderDisplay();
-#else
-    Q_UNUSED(address);
 #endif
 }
 
@@ -621,36 +699,19 @@ void VcrHardwareController::drawText(int x, int y, const QString &text) {
     }
 }
 
-bool VcrHardwareController::writeDisplayCommand(unsigned char command) {
-#ifdef Q_OS_LINUX
-    if (m_i2cFd < 0)
-        return false;
-    const unsigned char frame[] = {0x00, command};
-    return ::write(m_i2cFd, frame, sizeof(frame)) == static_cast<ssize_t>(sizeof(frame));
-#else
-    Q_UNUSED(command);
-    return false;
-#endif
-}
-
 void VcrHardwareController::clearDisplayBuffer() {
     std::fill(m_displayBuffer.begin(), m_displayBuffer.end(), 0);
 }
 
 void VcrHardwareController::flushDisplay() {
-#ifdef Q_OS_LINUX
-    if (m_i2cFd < 0)
+    if (!m_displayIo || m_displayIo->failed)
         return;
-    for (int page = 0; page < 8; ++page) {
-        unsigned char prefix[4] = {0x00, 0xB0, 0x00, 0x10};
-        prefix[1] = static_cast<unsigned char>(0xB0 + page);
-        ::write(m_i2cFd, prefix, sizeof(prefix));
-        unsigned char packet[129];
-        packet[0] = 0x40;
-        std::memcpy(packet + 1, m_displayBuffer.data() + page * 128, 128);
-        ::write(m_i2cFd, packet, sizeof(packet));
+    {
+        std::lock_guard<std::mutex> lock(m_displayIo->mutex);
+        m_displayIo->frame = m_displayBuffer;
+        m_displayIo->framePending = true;
     }
-#endif
+    m_displayIo->changed.notify_one();
 }
 
 void VcrHardwareController::drawDigit7(int x, int y, QChar digit,
@@ -846,6 +907,12 @@ void VcrHardwareController::setPlaybackState(const QString &state,
                                              int positionSeconds,
                                              int durationSeconds,
                                              const QString &title) {
+    if (m_playbackState == state &&
+        m_positionSeconds == std::max(0, positionSeconds) &&
+        m_durationSeconds == std::max(0, durationSeconds) &&
+        (title.isEmpty() || m_title == title))
+        return;
+
     const bool wasPlaying = m_playbackState.contains("PLAY", Qt::CaseInsensitive);
     const bool isPlaying = state.contains("PLAY", Qt::CaseInsensitive);
     if (!wasPlaying && isPlaying) {
@@ -876,15 +943,34 @@ void VcrHardwareController::toggleDisplayClock() {
 }
 
 void VcrHardwareController::applyDisplayBrightness(int value) {
-    if (!m_displayAvailable)
+    if (!m_displayAvailable || !m_displayIo || m_displayIo->failed)
         return;
-    writeDisplayCommand(0x81);
-    writeDisplayCommand(static_cast<unsigned char>(qBound(0, value, 255)));
+    {
+        std::lock_guard<std::mutex> lock(m_displayIo->mutex);
+        m_displayIo->brightness = qBound(0, value, 255);
+        m_displayIo->brightnessPending = true;
+    }
+    m_displayIo->changed.notify_one();
 }
 
 void VcrHardwareController::updateDisplayMaintenance() {
     if (!m_displayAvailable)
         return;
+    if (m_displayIo && m_displayIo->failed) {
+        m_displayAvailable = false;
+        qWarning("[vcr.display] OLED disabled after I2C error");
+        emit stateChanged();
+        return;
+    }
+    const qint64 writeStartedMs = m_displayIo ? m_displayIo->writeStartedMs.load() : 0;
+    if (writeStartedMs && steadyMilliseconds() - writeStartedMs > 3000) {
+        if (!m_displayStallLogged) {
+            m_displayStallLogged = true;
+            qWarning("[vcr.display] OLED I2C write is blocked; display updates are pending");
+        }
+    } else {
+        m_displayStallLogged = false;
+    }
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_displayClockMode)
         renderDisplay();

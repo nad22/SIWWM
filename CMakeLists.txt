@@ -16,6 +16,7 @@ include(GNUInstallDirs)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Qml Network Svg)
 find_package(OpenSSL REQUIRED)
+find_package(Threads REQUIRED)
 find_package(SDL2 CONFIG REQUIRED) # gamepad input (InputManager)
 
 # libdrm is used on Linux/RPi to save and restore the KMS CRTC state
@@ -69,6 +70,7 @@ target_link_libraries(240mp PRIVATE
     Qt6::Network
     Qt6::Svg
     OpenSSL::Crypto
+    Threads::Threads
     SDL2::SDL2
     $<$<NOT:$<BOOL:${APPLE}>>:${Libdrm_LIBRARIES}>
     $<$<AND:$<NOT:$<BOOL:${APPLE}>>,$<BOOL:${Bluetooth_FOUND}>>:PkgConfig::Bluetooth>
