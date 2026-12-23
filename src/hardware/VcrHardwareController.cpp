@@ -504,6 +504,7 @@ void VcrHardwareController::initDisplay() {
     if (!m_displayConfig.value("enabled", true).toBool())
         return;
     m_displayBrightness = qBound(0, m_displayConfig.value("brightness", 207).toInt(), 255);
+    m_displayDimBrightness = qBound(0, m_displayConfig.value("dim_brightness", 8).toInt(), 255);
     m_displayDimTimeoutMin = qBound(0, m_displayConfig.value("dim_timeout_min", 0).toInt(), 120);
     m_displayPixelShiftPx = qBound(0, m_displayConfig.value("pixel_shift_px", 1).toInt(), 4);
 #ifdef Q_OS_LINUX
@@ -860,7 +861,7 @@ void VcrHardwareController::updateDisplayMaintenance() {
     if (m_displayDimTimeoutMin > 0 && !m_displayDimmed &&
         now - m_lastDisplayActivityMs >= qint64(m_displayDimTimeoutMin) * 60000) {
         m_displayDimmed = true;
-        applyDisplayBrightness(0);
+        applyDisplayBrightness(m_displayDimBrightness);
         qInfo("[vcr.display] dimmed after %d idle minutes", m_displayDimTimeoutMin);
     }
     if (m_displayPixelShiftPx > 0 && now >= m_nextPixelShiftMs) {
@@ -1037,6 +1038,7 @@ bool VcrHardwareController::saveHardwareConfig() {
 QVariantMap VcrHardwareController::getDisplaySettings() const {
     return {
         {"brightness", m_displayBrightness},
+        {"dim_brightness", m_displayDimBrightness},
         {"dim_timeout_min", m_displayDimTimeoutMin},
         {"pixel_shift_px", m_displayPixelShiftPx}
     };
@@ -1049,6 +1051,11 @@ bool VcrHardwareController::setDisplaySetting(const QString &key, double value) 
         m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();
         m_displayDimmed = false;
         applyDisplayBrightness(m_displayBrightness);
+    } else if (key == "dim_brightness") {
+        m_displayDimBrightness = qBound(0, qRound(value), 255);
+        m_displayConfig["dim_brightness"] = m_displayDimBrightness;
+        if (m_displayDimmed)
+            applyDisplayBrightness(m_displayDimBrightness);
     } else if (key == "dim_timeout_min") {
         m_displayDimTimeoutMin = qBound(0, qRound(value), 120);
         m_displayConfig["dim_timeout_min"] = m_displayDimTimeoutMin;

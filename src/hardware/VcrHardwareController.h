@@ -129,6 +129,7 @@ private:
     bool m_displayAvailable = false;
     std::vector<unsigned char> m_displayBuffer;
     int m_displayBrightness = 207;
+    int m_displayDimBrightness = 8;
     int m_displayDimTimeoutMin = 0;
     int m_displayPixelShiftPx = 1;
     int m_displayPixelShiftOffset = 0;
