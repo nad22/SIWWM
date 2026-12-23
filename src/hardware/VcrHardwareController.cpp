@@ -74,6 +74,137 @@ struct VcrHardwareController::DisplayIoState {
     std::atomic<qint64> writeStartedMs{0};
 };
 
+struct VcrHardwareController::ServoSafetyMonitor {
+    QString dutyPath;
+    QString loadPath;
+    QString endstopPath;
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::chrono::steady_clock::time_point deadline;
+    int neutralPulseUs = 0;
+    bool active = false;
+    bool loading = false;
+    bool stopRequested = false;
+    bool shuttingDown = false;
+    std::thread worker;
+
+    ServoSafetyMonitor(const QString &duty, const QString &load, const QString &endstop)
+        : dutyPath(duty), loadPath(load), endstopPath(endstop) {
+        worker = std::thread([this] { run(); });
+    }
+
+    ~ServoSafetyMonitor() {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            shuttingDown = true;
+            if (active && !writePulse(neutralPulseUs))
+                qWarning("[vcr.servo] safety shutdown failed to write neutral pulse");
+            active = false;
+        }
+        changed.notify_one();
+        worker.join();
+    }
+
+    static bool readSwitch(const QString &path, bool &pressed) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            return false;
+        const QByteArray value = file.readAll().trimmed();
+        if (value != "0" && value != "1")
+            return false;
+        pressed = value == "0";
+        return true;
+    }
+
+    bool writePulse(int pulseUs) const {
+        QFile file(dutyPath);
+        if (!file.open(QIODevice::WriteOnly)) {
+            qWarning("[vcr.servo] safety PWM open failed: %s", qPrintable(file.errorString()));
+            return false;
+        }
+        const QByteArray value = QByteArray::number(pulseUs * 1000);
+        if (file.write(value) != value.size() || !file.flush()) {
+            qWarning("[vcr.servo] safety PWM write failed: %s", qPrintable(file.errorString()));
+            return false;
+        }
+        return true;
+    }
+
+    bool start(int pulseUs, int stopPulseUs, int maxRunMs, bool isLoading) {
+        std::lock_guard<std::mutex> lock(mutex);
+        bool loadPressed = false;
+        bool endstopPressed = false;
+        const bool loadReadable = readSwitch(loadPath, loadPressed);
+        const bool endstopReadable = !isLoading || readSwitch(endstopPath, endstopPressed);
+        if (active || maxRunMs <= 0 || !loadReadable || !endstopReadable ||
+            !loadPressed || (isLoading && endstopPressed)) {
+            qWarning("[vcr.servo] safety monitor refused start: active=%d load=%d load_readable=%d endstop=%d endstop_readable=%d limit_ms=%d",
+                     active ? 1 : 0, loadPressed ? 1 : 0, loadReadable ? 1 : 0,
+                     endstopPressed ? 1 : 0, endstopReadable ? 1 : 0, maxRunMs);
+            return false;
+        }
+        neutralPulseUs = stopPulseUs;
+        loading = isLoading;
+        deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(maxRunMs);
+        active = true;
+        stopRequested = false;
+        if (!writePulse(pulseUs)) {
+            stopRequested = true;
+            if (writePulse(neutralPulseUs))
+                active = false;
+            changed.notify_one();
+            return false;
+        }
+        qInfo("[vcr.servo] safety motor start pulse_us=%d neutral_us=%d limit_ms=%d mode=%s",
+              pulseUs, neutralPulseUs, maxRunMs, loading ? "load" : "eject");
+        changed.notify_one();
+        return true;
+    }
+
+    bool stop(int stopPulseUs) {
+        std::lock_guard<std::mutex> lock(mutex);
+        neutralPulseUs = stopPulseUs;
+        const bool ok = writePulse(neutralPulseUs);
+        qInfo("[vcr.servo] motor stop pulse_us=%d result=%d", neutralPulseUs, ok ? 1 : 0);
+        if (ok)
+            active = false;
+        else if (active)
+            stopRequested = true;
+        changed.notify_one();
+        return ok;
+    }
+
+    bool isActive() {
+        std::lock_guard<std::mutex> lock(mutex);
+        return active;
+    }
+
+    void run() {
+        std::unique_lock<std::mutex> lock(mutex);
+        while (!shuttingDown) {
+            if (!active) {
+                changed.wait(lock, [this] { return active || shuttingDown; });
+                continue;
+            }
+            bool loadPressed = false;
+            bool endstopPressed = false;
+            const bool gpioOk = readSwitch(loadPath, loadPressed) &&
+                                (!loading || readSwitch(endstopPath, endstopPressed));
+            const bool timedOut = std::chrono::steady_clock::now() >= deadline;
+            if (stopRequested || !gpioOk || !loadPressed || (loading && endstopPressed) || timedOut) {
+                const bool ok = writePulse(neutralPulseUs);
+                qWarning("[vcr.servo] safety motor stop gpio_ok=%d load=%d endstop=%d timeout=%d pulse_us=%d result=%d",
+                         gpioOk ? 1 : 0, loadPressed ? 1 : 0, endstopPressed ? 1 : 0,
+                         timedOut ? 1 : 0, neutralPulseUs, ok ? 1 : 0);
+                if (ok)
+                    active = false;
+            }
+            if (active)
+                changed.wait_for(lock, std::chrono::milliseconds(25));
+        }
+    }
+};
+
 VcrHardwareController::VcrHardwareController(const QString &appRoot,
                                              const QString &dataRoot,
                                              QObject *parent)
@@ -1080,6 +1211,8 @@ bool VcrHardwareController::setPwmPulse(const QString &channelDir, int pulseUs) 
         qWarning("[vcr.servo] pulse rejected: channel unavailable pulse_us=%d", pulseUs);
         return false;
     }
+    if (m_servoSafety && channelDir == m_servo1Dir)
+        return m_servoSafety->stop(pulseUs);
     const bool ok = writeSysfsValue(channelDir + "/duty_cycle", QString::number(pulseUs * 1000));
     QString duty;
     QString period;
@@ -1093,6 +1226,14 @@ bool VcrHardwareController::setPwmPulse(const QString &channelDir, int pulseUs) 
           static_cast<int>(m_servoSequence), m_servoPhase,
           m_loadSwitchActive ? 1 : 0, m_loadEndstopActive ? 1 : 0);
     return ok;
+}
+
+bool VcrHardwareController::startServo1(int pulseUs, int maxRunMs, bool loading) {
+    if (!m_servoSafety) {
+        qWarning("[vcr.servo] motor start refused: safety monitor unavailable");
+        return false;
+    }
+    return m_servoSafety->start(pulseUs, m_servo1StopPulseUs, maxRunMs, loading);
 }
 
 void VcrHardwareController::initServos() {
@@ -1146,6 +1287,11 @@ void VcrHardwareController::initServos() {
     if (!m_servosAvailable)
         return;
 
+    const QString gpioRoot = QStringLiteral("/sys/class/gpio/gpio");
+    m_servoSafety = std::make_unique<ServoSafetyMonitor>(
+        m_servo1Dir + "/duty_cycle",
+        gpioRoot + QString::number(resolveGpioPin(m_loadPin)) + "/value",
+        gpioRoot + QString::number(resolveGpioPin(m_loadEndstopPin)) + "/value");
     qInfo("[vcr.hardware] servo outputs held at duty=0 until LOAD or EJECT");
 #else
     Q_UNUSED(m_servoPeriodNs);
@@ -1356,7 +1502,11 @@ void VcrHardwareController::triggerLoad() {
     m_cassetteStatusUntilMs = QDateTime::currentMSecsSinceEpoch() + 3000;
     m_servoStartedMs = QDateTime::currentMSecsSinceEpoch();
     m_servoPhase = 0;
-    setPwmPulse(m_servo1Dir, m_servo1LoadPulseUs);
+    if (!startServo1(m_servo1LoadPulseUs, m_servo1LoadMaxRunMs, true)) {
+        m_servoSequence = ServoSequence::None;
+        renderDisplay();
+        return;
+    }
     renderDisplay();
 }
 
@@ -1393,7 +1543,8 @@ void VcrHardwareController::advanceServoSequence() {
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_servoSequence == ServoSequence::Load) {
-        if (m_loadEndstopActive || now - m_servoStartedMs >= m_servo1LoadMaxRunMs) {
+        if (!m_servoSafety || !m_servoSafety->isActive() || m_loadEndstopActive ||
+            now - m_servoStartedMs >= m_servo1LoadMaxRunMs) {
             setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
             m_servoSequence = ServoSequence::None;
             emit actionRequested("LOAD_STOPPED");
@@ -1408,11 +1559,12 @@ void VcrHardwareController::advanceServoSequence() {
         m_servoPhaseMs = now;
     }
     if (m_servoPhase == 1 && now - m_servoPhaseMs >= m_ejectDoorDelayMs) {
-        setPwmPulse(m_servo1Dir, m_servo1EjectPulseUs);
+        startServo1(m_servo1EjectPulseUs, m_servo1EjectMaxRunMs, false);
         m_servoPhase = 2;
         m_servoPhaseMs = now;
     }
-    if (m_servoPhase == 2 && (!m_loadSwitchActive || now - m_servoPhaseMs >= m_servo1EjectMaxRunMs)) {
+    if (m_servoPhase == 2 && (!m_servoSafety || !m_servoSafety->isActive() ||
+                              !m_loadSwitchActive || now - m_servoPhaseMs >= m_servo1EjectMaxRunMs)) {
         qInfo("[vcr.servo] EJECT motor stopping load=%d elapsed_ms=%lld limit_ms=%d",
               m_loadSwitchActive ? 1 : 0,
               static_cast<long long>(now - m_servoPhaseMs), m_servo1EjectMaxRunMs);

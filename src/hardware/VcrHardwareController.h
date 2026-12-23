@@ -89,6 +89,7 @@ private:
                         QString &channelDir);
     bool preparePwmChannel(const QString &chip, int channel);
     bool setPwmPulse(const QString &channelDir, int pulseUs);
+    bool startServo1(int pulseUs, int maxRunMs, bool loading);
     void applyDisplayBrightness(int value);
     bool saveHardwareConfig();
 
@@ -146,6 +147,8 @@ private:
     qint64 m_nextPixelShiftMs = 0;
 
     bool m_servosAvailable = false;
+    struct ServoSafetyMonitor;
+    std::unique_ptr<ServoSafetyMonitor> m_servoSafety;
     QString m_gpioChipName = "gpiochip0";
     QString m_servo1Dir;
     QString m_servo2Dir;
