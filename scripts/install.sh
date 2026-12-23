@@ -128,6 +128,23 @@ else
     echo "  curl -fsSL https://zaparoo.org/install.sh | bash"
 fi
 
+# Zaparoo uses a systemd user service. SSH/installer sessions have no
+# XDG_RUNTIME_DIR or D-Bus user bus, so the upstream installer cannot enable
+# or start the service itself. Enable lingering and the unit explicitly.
+if id -u "${OWNER_USER}" >/dev/null 2>&1 && command -v loginctl >/dev/null 2>&1; then
+    if sudo loginctl enable-linger "${OWNER_USER}" 2>/dev/null; then
+        echo "Enabled login lingering for ${OWNER_USER}; Zaparoo starts at boot."
+    else
+        echo "Warning: could not enable login lingering for ${OWNER_USER}."
+    fi
+fi
+if sudo -u "${OWNER_USER}" -H systemctl --user enable zaparoo.service 2>/dev/null; then
+    echo "Enabled Zaparoo user service."
+else
+    echo "Warning: Zaparoo service could not be enabled; run as ${OWNER_USER}:"
+    echo "  systemctl --user enable --now zaparoo.service"
+fi
+
 # Add a SIWWM handoff marker for Zaparoo launcher hooks. Core executes the
 # allowlisted touch command as the selected SIWWM user.
 OWNER_HOME=$(sudo -u "${OWNER_USER}" -H sh -c 'printf %s "$HOME"')
