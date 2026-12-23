@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -426,9 +427,24 @@ void VcrHardwareController::pollHardware() {
     if (m_buttons.empty())
         return;
 
+    QElapsedTimer pollElapsed;
+    pollElapsed.start();
     for (ButtonMapping &button : m_buttons) {
         QString value;
-        if (!readGpiodValue(button.pin, value)) {
+        QElapsedTimer readElapsed;
+        readElapsed.start();
+        const bool readOk = readGpiodValue(button.pin, value);
+        if (readElapsed.elapsed() >= 250) {
+            static qint64 lastSlowReadLog = 0;
+            const qint64 logTime = QDateTime::currentMSecsSinceEpoch();
+            if (logTime - lastSlowReadLog >= 5000) {
+                lastSlowReadLog = logTime;
+                qWarning("[vcr.gpio] slow read name=%s bcm=%d duration_ms=%lld success=%d",
+                         qPrintable(button.name), button.pin,
+                         static_cast<long long>(readElapsed.elapsed()), readOk ? 1 : 0);
+            }
+        }
+        if (!readOk) {
             static qint64 lastGpiodError = 0;
             if (now - lastGpiodError > 5000) {
                 lastGpiodError = now;
@@ -496,6 +512,16 @@ void VcrHardwareController::pollHardware() {
                 }
             }
             emit stateChanged();
+        }
+    }
+    if (pollElapsed.elapsed() >= 250) {
+        static qint64 lastSlowPollLog = 0;
+        const qint64 logTime = QDateTime::currentMSecsSinceEpoch();
+        if (logTime - lastSlowPollLog >= 5000) {
+            lastSlowPollLog = logTime;
+            qWarning("[vcr.gpio] slow poll duration_ms=%lld buttons=%llu",
+                     static_cast<long long>(pollElapsed.elapsed()),
+                     static_cast<unsigned long long>(m_buttons.size()));
         }
     }
 }
