@@ -257,10 +257,7 @@ void VcrHardwareController::initButtons() {
 
         QString value;
         if (readSysfsValue(base + "/value", value)) {
-            QString gpiodValue;
-            const bool pressed = readGpiodValue(pin, gpiodValue)
-                                     ? gpiodValue == "0"
-                                     : (button.activeLow ? (value == "0") : (value == "1"));
+            const bool pressed = button.activeLow ? (value == "0") : (value == "1");
             button.lastRaw = pressed;
             button.stable = pressed;
         }
@@ -282,13 +279,7 @@ void VcrHardwareController::pollHardware() {
         if (!readSysfsValue(base + "/value", value))
             continue;
 
-        QString gpiodValue;
-        bool pressed = false;
-        if (readGpiodValue(button.pin, gpiodValue)) {
-            pressed = gpiodValue == "0";
-        } else {
-            pressed = button.activeLow ? (value == "0") : (value == "1");
-        }
+        const bool pressed = button.activeLow ? (value == "0") : (value == "1");
         if (button.name == "load")
             m_loadSwitchActive = pressed;
         else if (button.name == "load_endstop")
@@ -983,9 +974,10 @@ void VcrHardwareController::connectRemote() {
     str2ba(qPrintable(m_remoteAddress), &address.rc_bdaddr);
 
     if (::connect(m_remoteSocket, reinterpret_cast<sockaddr *>(&address), sizeof(address)) < 0) {
-        if (errno != EINPROGRESS && errno != EAGAIN) {
+        if (errno != EINPROGRESS && errno != EAGAIN && errno != EINTR) {
             ::close(m_remoteSocket);
             m_remoteSocket = -1;
+            m_lastRemoteReconnectMs = QDateTime::currentMSecsSinceEpoch();
         }
     }
 #else
@@ -1011,10 +1003,16 @@ void VcrHardwareController::readRemoteSocket() {
             m_remoteRxBuffer.remove(0, pos + 1);
             if (event.isEmpty() || event == "HEARTBEAT")
                 continue;
+            qInfo("[vcr.remote] event=%s", qPrintable(event));
+            if (event == "PLAY") event = "PLAY_PAUSE";
+            if (event == "CHAPTER_NEXT") event = "NEXT";
+            if (event == "CHAPTER_PREV") event = "PREV";
             emit actionRequested(event);
         }
     } else if (count == 0) {
         closeRemote();
+    } else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+        qWarning("[vcr.remote] recv error=%d", errno);
     }
 #endif
 }
