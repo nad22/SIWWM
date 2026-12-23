@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QDateTime>
 #include <QDebug>
 
@@ -201,6 +202,32 @@ int VcrHardwareController::resolveGpioPin(int bcmPin) {
     return bcmPin;
 }
 
+bool VcrHardwareController::applyPullUp(int bcmPin) {
+#ifdef Q_OS_LINUX
+    const QStringList programs = {"pinctrl", "raspi-gpio"};
+    for (const QString &program : programs) {
+        const QString executable = QStandardPaths::findExecutable(program);
+        if (executable.isEmpty())
+            continue;
+        QProcess process;
+        process.start(executable, {"set", QString::number(bcmPin), "ip", "pu"});
+        if (!process.waitForStarted(500) || !process.waitForFinished(500))
+            continue;
+        if (process.exitCode() == 0) {
+            qInfo("[vcr.gpio] BCM%d pull-up applied via %s", bcmPin, qPrintable(program));
+            return true;
+        }
+        qWarning("[vcr.gpio] BCM%d pull-up failed via %s: %s",
+                 bcmPin, qPrintable(program),
+                 qPrintable(QString::fromUtf8(process.readAllStandardError()).trimmed()));
+    }
+#else
+    Q_UNUSED(bcmPin);
+#endif
+    qWarning("[vcr.gpio] BCM%d pull-up not applied: pinctrl/raspi-gpio unavailable", bcmPin);
+    return false;
+}
+
 bool VcrHardwareController::exportGpio(int pin) {
 #ifdef Q_OS_LINUX
     const QString gpioDir = QString("/sys/class/gpio/gpio%1").arg(pin);
@@ -242,8 +269,11 @@ void VcrHardwareController::initButtons() {
             continue;
         qInfo("[vcr.hardware] GPIO mapping BCM%d -> sysfs GPIO%d", pin, resolvedPin);
         const QString base = QString("/sys/class/gpio/gpio%1").arg(resolvedPin);
-        if (!writeSysfsValue(base + "/direction", "in"))
+        if (!writeSysfsValue(base + "/direction", "in")) {
+            qWarning("[vcr.gpio] BCM%d sysfs GPIO%d direction=in failed", pin, resolvedPin);
             continue;
+        }
+        applyPullUp(pin);
 
         // Match VCR-RPi: kernel polarity stays normal; active-low is handled
         // once in software so sysfs does not double-invert the value.
@@ -260,6 +290,12 @@ void VcrHardwareController::initButtons() {
             const bool pressed = button.activeLow ? (value == "0") : (value == "1");
             button.lastRaw = pressed;
             button.stable = pressed;
+            qInfo("[vcr.gpio] init name=%s bcm=%d sysfs=%d raw=%s pressed=%d",
+                  qPrintable(button.name), pin, resolvedPin,
+                  qPrintable(value), pressed ? 1 : 0);
+        } else {
+            qWarning("[vcr.gpio] init name=%s bcm=%d sysfs=%d value unreadable",
+                     qPrintable(button.name), pin, resolvedPin);
         }
         m_buttons.push_back(button);
         if (name == "load")
@@ -276,8 +312,11 @@ void VcrHardwareController::pollHardware() {
     for (ButtonMapping &button : m_buttons) {
         QString value;
         const QString base = QString("/sys/class/gpio/gpio%1").arg(button.pin);
-        if (!readSysfsValue(base + "/value", value))
+        if (!readSysfsValue(base + "/value", value)) {
+            qWarning("[vcr.gpio] poll name=%s bcm=%d sysfs=%d value unreadable",
+                     qPrintable(button.name), button.pin, button.pin);
             continue;
+        }
 
         const bool pressed = button.activeLow ? (value == "0") : (value == "1");
         if (button.name == "load")
@@ -287,10 +326,16 @@ void VcrHardwareController::pollHardware() {
         if (pressed != button.lastRaw) {
             button.lastRaw = pressed;
             button.lastChangeMs = now;
+            qInfo("[vcr.gpio] raw transition name=%s bcm=%d raw=%s pressed=%d",
+                  qPrintable(button.name), button.pin,
+                  qPrintable(value), pressed ? 1 : 0);
         }
         if (pressed != button.stable && now - button.lastChangeMs >= button.debounceMs) {
             button.stable = pressed;
             if (pressed) {
+                qInfo("[vcr.gpio] stable pressed name=%s bcm=%d event=%s",
+                      qPrintable(button.name), button.pin,
+                      qPrintable(button.event));
                 qInfo("[vcr.hardware] GPIO edge pressed: %s BCM=%d",
                       qPrintable(button.name), button.pin);
                 if (button.name == "load") {
@@ -311,6 +356,9 @@ void VcrHardwareController::pollHardware() {
                     emit actionRequested(button.event);
                 renderDisplay();
             } else {
+                qInfo("[vcr.gpio] stable released name=%s bcm=%d event=%s",
+                      qPrintable(button.name), button.pin,
+                      qPrintable(button.event));
                 qInfo("[vcr.hardware] GPIO edge released: %s BCM=%d",
                       qPrintable(button.name), button.pin);
                 if (button.name == "load") {

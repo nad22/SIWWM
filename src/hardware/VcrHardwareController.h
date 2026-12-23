@@ -76,6 +76,7 @@ private:
     bool exportGpio(int pin);
     int resolveGpioPin(int bcmPin);
 
+    bool applyPullUp(int bcmPin);
     bool initPwmChannel(const QString &chipDir,
                         int channel,
                         int periodNs,
