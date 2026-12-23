@@ -919,10 +919,11 @@ void VcrHardwareController::setPlaybackState(const QString &state,
     const bool wasPlaying = m_playbackState.contains("PLAY", Qt::CaseInsensitive);
     const bool isPlaying = state.contains("PLAY", Qt::CaseInsensitive);
     if (!wasPlaying && isPlaying) {
-        qWarning("[vcr.hardware] forcing LOAD servo neutral before playback starts");
-        setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
-        if (m_servoSequence == ServoSequence::Load)
+        if (m_servoSequence != ServoSequence::None) {
+            qWarning("[vcr.hardware] stopping active cassette servo before playback starts");
+            setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
             m_servoSequence = ServoSequence::None;
+        }
         m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 10000;
         qInfo("[vcr.display] TRACKING indicator active for playback start");
         m_displayClockMode = false;
