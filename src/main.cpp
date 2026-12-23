@@ -116,7 +116,8 @@ int main(int argc, char *argv[]) {
                 termPoll.start();
                 return app.exec();
             }
-            break;
+            qWarning("[Zaparoo] no running SIWWM instance accepted --play-media; refusing second hardware instance");
+            return 2;
         }
     }
 

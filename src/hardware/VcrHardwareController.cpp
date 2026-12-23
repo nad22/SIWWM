@@ -1124,8 +1124,7 @@ void VcrHardwareController::initServos() {
     if (!m_servosAvailable)
         return;
 
-    setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
-    setPwmPulse(m_servo2Dir, 500 + (m_servo2ClosedAngle * 1900 / 180));
+    qInfo("[vcr.hardware] servo outputs held at duty=0 until LOAD or EJECT");
 #else
     Q_UNUSED(m_servoPeriodNs);
 #endif
