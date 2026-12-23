@@ -269,22 +269,22 @@ int main(int argc, char *argv[]) {
     QObject::connect(&vcrHardware, &VcrHardwareController::actionRequested,
                      &mpvController, [&inputManager, &mpvController, &appCore](const QString &action) {
                          const QString event = action.trimmed().toUpper();
-                         const auto skipSeconds = [&appCore]() {
-                             const double s = appCore.get_setting(QString(), "skip_seconds").toString().toDouble();
-                             return s > 0 ? s : 30.0;
+                         const auto skipSeconds = [&appCore](const char *key, double fallback) {
+                             const double s = appCore.get_setting(QString(), key).toString().toDouble();
+                             return s > 0 ? s : fallback;
                          };
                          if (event == "NEXT") {
-                             mpvController.seekRelative(skipSeconds());
+                             mpvController.seekRelative(skipSeconds("skip_seconds", 30.0));
                          } else if (event == "PREV") {
-                             mpvController.seekRelative(-skipSeconds());
+                             mpvController.seekRelative(-skipSeconds("skip_seconds", 30.0));
                          } else if (event == "STOP" || event == "STOPPED" || event == "EJECT_COMPLETE") {
                              mpvController.stop();
                          } else if (event == "PLAY" || event == "PLAY_PAUSE" || event == "PLAYPAUSE" || event == "PAUSE") {
                              mpvController.sendKey("PLAYPAUSE");
                          } else if (event == "FF" || event == "FAST_FORWARD" || event == "FORWARD") {
-                             mpvController.seekRelative(30);
+                             mpvController.seekRelative(skipSeconds("ff_seconds", 30.0));
                          } else if (event == "RW" || event == "REWIND" || event == "FAST_REWIND") {
-                             mpvController.seekRelative(-10);
+                             mpvController.seekRelative(-skipSeconds("rw_seconds", 10.0));
                          } else if (event == "+10" || event == "10_PLUS" || event == "FORWARD_10" || event == "SEEK:+10") {
                              mpvController.sendKey("RIGHT");
                          } else if (event == "-10" || event == "10_MINUS" || event == "REWIND_10" || event == "SEEK:-10") {
