@@ -118,9 +118,16 @@ Window {
         function onZaparooMediaRequested(path) {
             root.appNavStack = []
             root.appCurrentParams = {}
-            moduleLoader.setSource("modules/local_files/views/Root.qml", {
-                "navParams": { "startupMediaPath": path, "fromAppStartup": true }
-            })
+            if (path === "STOP") {
+                root.appNavStack = []
+                root.appCurrentParams = {}
+                moduleLoader.setSource("views/ModuleList.qml", {})
+                moduleLoader.forceActiveFocus()
+            } else {
+                moduleLoader.setSource("modules/local_files/views/Root.qml", {
+                    "navParams": { "startupMediaPath": path, "fromAppStartup": true }
+                })
+            }
         }
         function onAppSettingChanged(key, value) {
             if (key === "color_scheme") {

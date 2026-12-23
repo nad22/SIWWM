@@ -225,6 +225,7 @@ int main(int argc, char *argv[]) {
                 if (path == "STOP") {
                     vcrHardware.stopAllServoSequences();
                     mpvController.stop();
+                    appCore.emitZaparooMediaRequested(QStringLiteral("STOP"));
                 } else if (!path.isEmpty()) {
                     vcrHardware.stopAllServoSequences();
                     appCore.emitZaparooMediaRequested(path);
@@ -270,6 +271,16 @@ int main(int argc, char *argv[]) {
                          const QString event = action.trimmed().toUpper();
                          if (event == "STOP" || event == "STOPPED" || event == "EJECT_COMPLETE") {
                              mpvController.stop();
+                         } else if (event == "PLAY" || event == "PLAY_PAUSE" || event == "PLAYPAUSE" || event == "PAUSE") {
+                             mpvController.sendKey("PLAYPAUSE");
+                         } else if (event == "FF" || event == "FAST_FORWARD" || event == "FORWARD") {
+                             mpvController.sendKey("FORWARD");
+                         } else if (event == "RW" || event == "REWIND" || event == "FAST_REWIND") {
+                             mpvController.sendKey("REWIND");
+                         } else if (event == "+10" || event == "10_PLUS" || event == "FORWARD_10" || event == "SEEK:+10") {
+                             mpvController.sendKey("RIGHT");
+                         } else if (event == "-10" || event == "10_MINUS" || event == "REWIND_10" || event == "SEEK:-10") {
+                             mpvController.sendKey("LEFT");
                          } else if (event == "RESET") {
                              mpvController.stop();
                          } else if (event == "TIME_TOGGLE") {
