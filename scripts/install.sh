@@ -115,6 +115,7 @@ fi
 
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
+OWNER_HOME=$(getent passwd "${OWNER_USER}" | cut -d: -f6)
 
 # ── Zaparoo Core ──────────────────────────────────────────────────────────────
 # Zaparoo is the sole NFC/RFID reader and mapping service. Run the official
@@ -122,7 +123,10 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 echo "Installing Zaparoo Core..."
 curl -fsSL -o "${TMP_DIR}/zaparoo-install.sh" "https://zaparoo.org/install.sh" 2>/dev/null || true
 if [ -s "${TMP_DIR}/zaparoo-install.sh" ]; then
-    sudo -u "${OWNER_USER}" -H bash "${TMP_DIR}/zaparoo-install.sh"
+    # The upstream prompt tries to enable/start a systemd user service through
+    # a login session D-Bus. SSH and the SIWWM installer have neither.
+    # Answer no here, then create and enable the unit below without D-Bus.
+    printf 'n\n' | sudo -u "${OWNER_USER}" -H bash "${TMP_DIR}/zaparoo-install.sh"
 else
     echo "Warning: Zaparoo installer download failed; install manually with:"
     echo "  curl -fsSL https://zaparoo.org/install.sh | bash"
@@ -138,7 +142,11 @@ if id -u "${OWNER_USER}" >/dev/null 2>&1 && command -v loginctl >/dev/null 2>&1;
         echo "Warning: could not enable login lingering for ${OWNER_USER}."
     fi
 fi
-ZAPAROO_USER_UNIT="${OWNER_HOME:-$(getent passwd "${OWNER_USER}" | cut -d: -f6)}/.config/systemd/user/zaparoo.service"
+ZAPAROO_USER_UNIT="${OWNER_HOME}/.config/systemd/user/zaparoo.service"
+ZAPAROO_BINARY="${OWNER_HOME}/.local/bin/zaparoo"
+if [ -x "${ZAPAROO_BINARY}" ]; then
+    sudo -u "${OWNER_USER}" -H "${ZAPAROO_BINARY}" -install service
+fi
 ZAPAROO_WANTS="$(dirname "${ZAPAROO_USER_UNIT}")/default.target.wants"
 if sudo -u "${OWNER_USER}" -H sh -c 'test -f "$1"' sh "${ZAPAROO_USER_UNIT}"; then
     sudo -u "${OWNER_USER}" -H mkdir -p "${ZAPAROO_WANTS}"
@@ -150,7 +158,6 @@ fi
 
 # Add a SIWWM handoff marker for Zaparoo launcher hooks. Core executes the
 # allowlisted touch command as the selected SIWWM user.
-OWNER_HOME=$(sudo -u "${OWNER_USER}" -H sh -c 'printf %s "$HOME"')
 ZAPAROO_CONFIG="${OWNER_HOME}/.config/zaparoo/config.toml"
 HANDOFF_MARKER="${OWNER_HOME}/.local/share/SIWWM/zaparoo_handoff"
 sudo -u "${OWNER_USER}" -H mkdir -p "$(dirname "${ZAPAROO_CONFIG}")" "$(dirname "${HANDOFF_MARKER}")"
