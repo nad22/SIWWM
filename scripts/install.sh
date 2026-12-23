@@ -180,32 +180,56 @@ before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"
 allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]
 ZAPAROO_CONFIG
 else
-    if ! grep -q 'before_media_start' "${ZAPAROO_CONFIG}"; then
-        if grep -q '^\[launchers\]' "${ZAPAROO_CONFIG}"; then
-            sudo -u "${OWNER_USER}" -H sed -i "s|^\[launchers\]$|[launchers]\nbefore_media_start = \"**execute:/usr/local/libexec/siwwm-zaparoo-delay\"|" "${ZAPAROO_CONFIG}"
-        else
-            sudo -u "${OWNER_USER}" -H tee -a "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_CONFIG_APPEND
+    sudo -u "${OWNER_USER}" -H python3 - "${ZAPAROO_CONFIG}" << 'PY'
+import re
+import sys
 
-[launchers]
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as f:
+    text = f.read()
+
+for section, key_line in (
+    ("launchers", 'before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"'),
+    ("zapscript", 'allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]'),
+):
+    header = "[" + section + "]"
+    key = key_line.split("=", 1)[0].strip()
+
+    if re.search(r"(?m)^" + re.escape(header) + r"\s*$", text):
+        text = re.sub(
+            r"(?ms)^" + re.escape(header) + r"\s*$\n(?:(?!^\[).)*",
+            lambda m: re.sub(r"(?m)^" + re.escape(key) + r"\s*=.*$\n?", "", m.group(0), count=1)
+                      + key_line + "\n",
+            text,
+            count=1,
+        )
+    else:
+        text = text.rstrip() + "\n\n" + header + "\n" + key_line + "\n"
+
+with open(path, "w", encoding="utf-8") as f:
+    f.write(text)
+
+try:
+    import tomllib
+except ImportError:
+    pass
+else:
+    try:
+        with open(path, "rb") as f:
+            tomllib.load(f)
+    except tomllib.TOMLDecodeError:
+        import shutil
+        shutil.copy2(path, path + ".siwwm-invalid-backup")
+        minimal = '''[launchers]
 before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"
-ZAPAROO_CONFIG_APPEND
-        fi
-    fi
-    if ! grep -q 'allow_execute' "${ZAPAROO_CONFIG}"; then
-        if grep -q '^\[zapscript\]' "${ZAPAROO_CONFIG}"; then
-            sudo -u "${OWNER_USER}" -H sed -i "s|^\[zapscript\]$|[zapscript]\nallow_execute = [\"/usr/local/libexec/siwwm-zaparoo-delay\"]|" "${ZAPAROO_CONFIG}"
-        else
-            sudo -u "${OWNER_USER}" -H tee -a "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_ZAPSCRIPT_APPEND
 
 [zapscript]
 allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]
-ZAPAROO_ZAPSCRIPT_APPEND
-        fi
-    fi
+'''
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(minimal)
+PY
 fi
-
-sudo -u "${OWNER_USER}" -H sed -i 's|^before_media_start = .*|before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"|' "${ZAPAROO_CONFIG}" 2>/dev/null || true
-sudo -u "${OWNER_USER}" -H sed -i 's|^allow_execute = .*|allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]|' "${ZAPAROO_CONFIG}" 2>/dev/null || true
 
 sudo tee /usr/local/libexec/siwwm-zaparoo-delay > /dev/null << 'ZAPAROO_DELAY_SCRIPT'
 #!/usr/bin/env bash
