@@ -131,6 +131,18 @@ FocusScope {
             moduleId: ""
         })
 
+        // Zaparoo NFC start delay — waits after a card/read event before
+        // Zaparoo launches the mapped SIWWM media.
+        items.push({
+            type: "list_single",
+            key: "zaparoo_start_delay_sec",
+            label: "NFC Start Delay",
+            options: ["0", "0.5", "1", "2", "3", "5", "10"],
+            value: appSettings["zaparoo_start_delay_sec"] || "1",
+            description: "Wait after an NFC read before starting the video",
+            moduleId: ""
+        })
+
         // SCREEN SAVER section — single control: OFF disables, a number sets the
         // timeout for both menu idle and playback pause (handled inside mpv).
         items.push({

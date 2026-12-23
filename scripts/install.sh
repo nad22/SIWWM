@@ -174,35 +174,52 @@ sudo -u "${OWNER_USER}" -H mkdir -p "$(dirname "${ZAPAROO_CONFIG}")" "$(dirname 
 if [ ! -f "${ZAPAROO_CONFIG}" ]; then
     sudo -u "${OWNER_USER}" -H tee "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_CONFIG
 [launchers]
-before_media_start = "**execute:touch ${HANDOFF_MARKER}||**delay:1000"
+before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"
 
 [zapscript]
-allow_execute = ["touch ${HANDOFF_MARKER}"]
+allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]
 ZAPAROO_CONFIG
 else
     if ! grep -q 'before_media_start' "${ZAPAROO_CONFIG}"; then
         if grep -q '^\[launchers\]' "${ZAPAROO_CONFIG}"; then
-            sudo -u "${OWNER_USER}" -H sed -i "s|^\[launchers\]$|[launchers]\nbefore_media_start = \"**execute:touch ${HANDOFF_MARKER}||**delay:1000\"|" "${ZAPAROO_CONFIG}"
+            sudo -u "${OWNER_USER}" -H sed -i "s|^\[launchers\]$|[launchers]\nbefore_media_start = \"**execute:/usr/local/libexec/siwwm-zaparoo-delay\"|" "${ZAPAROO_CONFIG}"
         else
             sudo -u "${OWNER_USER}" -H tee -a "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_CONFIG_APPEND
 
 [launchers]
-before_media_start = "**execute:touch ${HANDOFF_MARKER}||**delay:1000"
+before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"
 ZAPAROO_CONFIG_APPEND
         fi
     fi
     if ! grep -q 'allow_execute' "${ZAPAROO_CONFIG}"; then
         if grep -q '^\[zapscript\]' "${ZAPAROO_CONFIG}"; then
-            sudo -u "${OWNER_USER}" -H sed -i "s|^\[zapscript\]$|[zapscript]\nallow_execute = [\"touch ${HANDOFF_MARKER}\"]|" "${ZAPAROO_CONFIG}"
+            sudo -u "${OWNER_USER}" -H sed -i "s|^\[zapscript\]$|[zapscript]\nallow_execute = [\"/usr/local/libexec/siwwm-zaparoo-delay\"]|" "${ZAPAROO_CONFIG}"
         else
             sudo -u "${OWNER_USER}" -H tee -a "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_ZAPSCRIPT_APPEND
 
 [zapscript]
-allow_execute = ["touch ${HANDOFF_MARKER}"]
+allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]
 ZAPAROO_ZAPSCRIPT_APPEND
         fi
     fi
 fi
+
+sudo -u "${OWNER_USER}" -H sed -i 's|^before_media_start = .*|before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"|' "${ZAPAROO_CONFIG}" 2>/dev/null || true
+sudo -u "${OWNER_USER}" -H sed -i 's|^allow_execute = .*|allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]|' "${ZAPAROO_CONFIG}" 2>/dev/null || true
+
+sudo tee /usr/local/libexec/siwwm-zaparoo-delay > /dev/null << 'ZAPAROO_DELAY_SCRIPT'
+#!/usr/bin/env bash
+set -e
+DATA_ROOT="${DATA_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/SIWWM}"
+DELAY=$(python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)) if __import__("os").path.isfile(p) else {}; print(d.get("app",{}).get("zaparoo_start_delay_sec","1"))' "${DATA_ROOT}/config.json" 2>/dev/null || echo 1)
+case "${DELAY}" in
+    ''|*[!0-9.]* ) DELAY=1 ;;
+esac
+python3 -c 'import time,sys; time.sleep(float(sys.argv[1]))' "${DELAY}" 2>/dev/null || sleep "${DELAY}"
+mkdir -p "${DATA_ROOT}"
+touch "${DATA_ROOT}/zaparoo_handoff"
+ZAPAROO_DELAY_SCRIPT
+sudo chmod 0755 /usr/local/libexec/siwwm-zaparoo-delay
 
 ZAPAROO_LAUNCHERS="${OWNER_HOME}/.local/share/zaparoo/launchers"
 sudo -u "${OWNER_USER}" -H mkdir -p "${ZAPAROO_LAUNCHERS}"
