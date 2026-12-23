@@ -77,6 +77,7 @@ private:
     int resolveGpioPin(int bcmPin);
 
     bool applyPullUp(int bcmPin);
+    QString findGpioChip();
     bool initPwmChannel(const QString &chipDir,
                         int channel,
                         int periodNs,
@@ -123,6 +124,7 @@ private:
     std::vector<unsigned char> m_displayBuffer;
 
     bool m_servosAvailable = false;
+    QString m_gpioChipName = "gpiochip0";
     QString m_servo1Dir;
     QString m_servo2Dir;
     int m_servoPeriodNs = 20000000;

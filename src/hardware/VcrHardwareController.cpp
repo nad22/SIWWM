@@ -228,6 +228,23 @@ bool VcrHardwareController::applyPullUp(int bcmPin) {
     return false;
 }
 
+QString VcrHardwareController::findGpioChip() {
+#ifdef Q_OS_LINUX
+    const QString executable = QStandardPaths::findExecutable("gpioget");
+    if (executable.isEmpty())
+        return {};
+    for (const QFileInfo &info : QDir("/dev").entryInfoList({"gpiochip*"}, QDir::System)) {
+        QString chip = info.fileName();
+        QProcess process;
+        process.start(executable, {"--numeric", chip, "0"});
+        if (process.waitForStarted(500) && process.waitForFinished(500) && process.exitCode() == 0)
+            return chip;
+    }
+#else
+#endif
+    return {};
+}
+
 bool VcrHardwareController::exportGpio(int pin) {
 #ifdef Q_OS_LINUX
     const QString gpioDir = QString("/sys/class/gpio/gpio%1").arg(pin);
@@ -257,46 +274,45 @@ void VcrHardwareController::initButtons() {
         {"reset", "RESET"}, {"time_toggle", "TIME_TOGGLE"}
     };
 
+    m_gpioChipName = findGpioChip();
+    if (m_gpioChipName.isEmpty()) {
+        qWarning("[vcr.gpio] gpioget unavailable or no usable gpiochip; physical buttons disabled");
+        m_buttonsAvailable = false;
+        return;
+    }
+    qInfo("[vcr.gpio] using gpiod chip=%s", qPrintable(m_gpioChipName));
+
     for (const QString &name : names) {
-        int pin = -1;
-        if (pins.contains(name))
-            pin = pins.value(name).toInt();
+        int pin = pins.value(name).toInt();
         if (pin < 0)
             continue;
 
-        const int resolvedPin = resolveGpioPin(pin);
-        if (!exportGpio(resolvedPin))
-            continue;
-        qInfo("[vcr.hardware] GPIO mapping BCM%d -> sysfs GPIO%d", pin, resolvedPin);
-        const QString base = QString("/sys/class/gpio/gpio%1").arg(resolvedPin);
-        if (!writeSysfsValue(base + "/direction", "in")) {
-            qWarning("[vcr.gpio] BCM%d sysfs GPIO%d direction=in failed", pin, resolvedPin);
-            continue;
-        }
         applyPullUp(pin);
-
-        // Match VCR-RPi: kernel polarity stays normal; active-low is handled
-        // once in software so sysfs does not double-invert the value.
-        writeSysfsValue(base + "/active_low", "0");
         ButtonMapping button;
         button.name = name;
-        button.pin = resolvedPin;
+        button.pin = pin;
         button.event = events.value(name, name.toUpper());
         button.debounceMs = name == "eject" ? 80 : (name == "load_endstop" ? 30 : 50);
         button.activeLow = true;
 
-        QString value;
-        if (readSysfsValue(base + "/value", value)) {
-            const bool pressed = button.activeLow ? (value == "0") : (value == "1");
-            button.lastRaw = pressed;
-            button.stable = pressed;
-            qInfo("[vcr.gpio] init name=%s bcm=%d sysfs=%d raw=%s pressed=%d",
-                  qPrintable(button.name), pin, resolvedPin,
-                  qPrintable(value), pressed ? 1 : 0);
-        } else {
-            qWarning("[vcr.gpio] init name=%s bcm=%d sysfs=%d value unreadable",
-                     qPrintable(button.name), pin, resolvedPin);
+        const QString executable = QStandardPaths::findExecutable("gpioget");
+        if (!executable.isEmpty()) {
+            QProcess process;
+            process.start(executable, {"--numeric", m_gpioChipName, QString::number(pin)});
+            if (process.waitForStarted(500) && process.waitForFinished(500) && process.exitCode() == 0) {
+                const QString output = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+                const bool pressed = output.endsWith("0");
+                button.lastRaw = pressed;
+                button.stable = pressed;
+                qInfo("[vcr.gpio] init name=%s bcm=%d raw=%s pressed=%d",
+                      qPrintable(button.name), pin, qPrintable(output), pressed ? 1 : 0);
+            } else {
+                qWarning("[vcr.gpio] init name=%s bcm=%d gpioget failed: %s",
+                         qPrintable(button.name), pin,
+                         qPrintable(QString::fromUtf8(process.readAllStandardError()).trimmed()));
+            }
         }
+
         m_buttons.push_back(button);
         if (name == "load")
             m_loadPin = pin;
@@ -309,14 +325,41 @@ void VcrHardwareController::initButtons() {
 
 void VcrHardwareController::pollHardware() {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    for (ButtonMapping &button : m_buttons) {
-        QString value;
-        const QString base = QString("/sys/class/gpio/gpio%1").arg(button.pin);
-        if (!readSysfsValue(base + "/value", value)) {
-            qWarning("[vcr.gpio] poll name=%s bcm=%d sysfs=%d value unreadable",
-                     qPrintable(button.name), button.pin, button.pin);
-            continue;
+    if (m_buttons.empty() || m_gpioChipName.isEmpty())
+        return;
+
+    QStringList pinArgs;
+    for (const ButtonMapping &button : m_buttons)
+        pinArgs.append(QString::number(button.pin));
+
+    const QString executable = QStandardPaths::findExecutable("gpioget");
+    if (executable.isEmpty())
+        return;
+
+    QProcess process;
+    process.start(executable, QStringList{"--numeric", m_gpioChipName} + pinArgs);
+    if (!process.waitForStarted(500) || !process.waitForFinished(500) || process.exitCode() != 0) {
+        static qint64 lastGpiodError = 0;
+        if (now - lastGpiodError > 5000) {
+            lastGpiodError = now;
+            qWarning("[vcr.gpio] gpioget batch failed: %s",
+                     qPrintable(QString::fromUtf8(process.readAllStandardError()).trimmed()));
         }
+        return;
+    }
+
+    const QStringList values = QString::fromUtf8(process.readAllStandardOutput()).trimmed().split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+    if (values.size() != m_buttons.size()) {
+        qWarning("[vcr.gpio] gpioget batch returned %lld values for %lld buttons: %s",
+                 static_cast<long long>(values.size()), static_cast<long long>(m_buttons.size()),
+                 qPrintable(QString::fromUtf8(process.readAllStandardOutput()).trimmed()));
+        return;
+    }
+
+    for (int i = 0; i < m_buttons.size(); ++i) {
+        ButtonMapping &button = m_buttons[i];
+        const QString token = values.at(i);
+        const QString value = token.endsWith("0") ? "0" : "1";
 
         const bool pressed = button.activeLow ? (value == "0") : (value == "1");
         if (button.name == "load")
