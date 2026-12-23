@@ -519,6 +519,10 @@ void MpvController::seekTo(int positionMs) {
     sendCommand({"seek", positionMs / 1000.0, "absolute+exact"});
 }
 
+void MpvController::seekRelative(double seconds) {
+    sendCommand({"seek", seconds, "relative"});
+}
+
 void MpvController::sendKey(const QString &key) {
     sendCommand({"keypress", key});
 }

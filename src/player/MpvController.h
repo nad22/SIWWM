@@ -50,6 +50,7 @@ public:
                                   const QStringList &titles = {});
     Q_INVOKABLE void stop();
     Q_INVOKABLE void seekTo(int positionMs);
+    Q_INVOKABLE void seekRelative(double seconds);
     Q_INVOKABLE void sendKey(const QString &key);
     Q_INVOKABLE void showOsdSkipPrompt();
     Q_INVOKABLE void clearOsdPrompt();

@@ -267,16 +267,24 @@ int main(int argc, char *argv[]) {
                      });
 
     QObject::connect(&vcrHardware, &VcrHardwareController::actionRequested,
-                     &mpvController, [&inputManager, &mpvController](const QString &action) {
+                     &mpvController, [&inputManager, &mpvController, &appCore](const QString &action) {
                          const QString event = action.trimmed().toUpper();
-                         if (event == "STOP" || event == "STOPPED" || event == "EJECT_COMPLETE") {
+                         const auto skipSeconds = [&appCore]() {
+                             const double s = appCore.get_setting(QString(), "skip_seconds").toString().toDouble();
+                             return s > 0 ? s : 30.0;
+                         };
+                         if (event == "NEXT") {
+                             mpvController.seekRelative(skipSeconds());
+                         } else if (event == "PREV") {
+                             mpvController.seekRelative(-skipSeconds());
+                         } else if (event == "STOP" || event == "STOPPED" || event == "EJECT_COMPLETE") {
                              mpvController.stop();
                          } else if (event == "PLAY" || event == "PLAY_PAUSE" || event == "PLAYPAUSE" || event == "PAUSE") {
                              mpvController.sendKey("PLAYPAUSE");
                          } else if (event == "FF" || event == "FAST_FORWARD" || event == "FORWARD") {
-                             mpvController.sendKey("FORWARD");
+                             mpvController.seekRelative(30);
                          } else if (event == "RW" || event == "REWIND" || event == "FAST_REWIND") {
-                             mpvController.sendKey("REWIND");
+                             mpvController.seekRelative(-10);
                          } else if (event == "+10" || event == "10_PLUS" || event == "FORWARD_10" || event == "SEEK:+10") {
                              mpvController.sendKey("RIGHT");
                          } else if (event == "-10" || event == "10_MINUS" || event == "REWIND_10" || event == "SEEK:-10") {
