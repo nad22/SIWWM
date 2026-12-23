@@ -190,6 +190,7 @@ with open(path, "r", encoding="utf-8") as f:
 
 for section, key_line in (
     ("launchers", 'before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"'),
+    ("readers", 'scan_mode = "hold"'),
     ("zapscript", 'allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]'),
 ):
     header = "[" + section + "]"
@@ -222,6 +223,9 @@ else:
         shutil.copy2(path, path + ".siwwm-invalid-backup")
         minimal = '''[launchers]
 before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"
+
+[readers]
+scan_mode = "hold"
 
 [zapscript]
 allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]

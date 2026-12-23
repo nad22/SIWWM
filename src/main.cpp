@@ -239,7 +239,7 @@ int main(int argc, char *argv[]) {
     QObject::connect(&vcrHardware, &VcrHardwareController::actionRequested,
                      &mpvController, [&inputManager, &mpvController](const QString &action) {
                          const QString event = action.trimmed().toUpper();
-                         if (event == "STOP" || event == "EJECT_COMPLETE") {
+                         if (event == "STOP" || event == "STOPPED" || event == "EJECT_COMPLETE") {
                              mpvController.stop();
                          } else if (event == "RESET") {
                              mpvController.stop();

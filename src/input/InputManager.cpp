@@ -624,7 +624,11 @@ void InputManager::triggerAction(const QString &name) {
     const QString action = name.trimmed().toUpper();
     bool ok = false;
 
-    if (action == "PLAY" || action == "PLAY_PAUSE") {
+    if (action == "SEEK:+10" || action == "+10" || action == "+10S" || action == "FORWARD_10") {
+        emit mpvKeyRequested("RIGHT");
+    } else if (action == "SEEK:-10" || action == "-10" || action == "-10S" || action == "REWIND_10") {
+        emit mpvKeyRequested("LEFT");
+    } else if (action == "PLAY" || action == "PLAY_PAUSE" || action == "PAUSE" || action == "PLAYPAUSE") {
         pressAction(Action::PlayPause);
     } else if (action == "UP") {
         pressAction(Action::Up);
@@ -640,11 +644,10 @@ void InputManager::triggerAction(const QString &name) {
         pressAction(Action::Back);
     } else {
         if (action.startsWith("SEEK:")) {
-            const QString seconds = action.mid(5);
-            emit mpvKeyRequested(action == "SEEK:+10" ? "RIGHT" : "LEFT");
-        } else if (action == "FF") {
+            emit mpvKeyRequested(action.contains("+10") ? "RIGHT" : "LEFT");
+        } else if (action == "FF" || action == "FAST_FORWARD" || action == "FORWARD") {
             emit mpvKeyRequested("FORWARD");
-        } else if (action == "RW") {
+        } else if (action == "RW" || action == "REWIND" || action == "FAST_REWIND") {
             emit mpvKeyRequested("REWIND");
         } else if (action == "NEXT") {
             emit mpvKeyRequested("NEXT");
