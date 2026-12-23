@@ -10,6 +10,7 @@ FocusScope {
     property var navParams: ({})
     property var navListState: ({})
     property var servoSettings: vcrHardware ? vcrHardware.getServoSettings() : ({})
+    property var displaySettings: vcrHardware ? vcrHardware.getDisplaySettings() : ({})
 
     property var settingsItems: [
         { key: "stop_pulse_us", label: "Servo 1 Stop", unit: " us", min: 500, max: 2400, step: 10, decimals: 0 },
@@ -21,27 +22,38 @@ FocusScope {
         { key: "door_delay_sec", label: "Door to Eject Delay", unit: " s", min: 0, max: 3, step: 0.1, decimals: 1 },
         { key: "door_open_hold_sec", label: "Door Hold Time", unit: " s", min: 0, max: 5, step: 0.1, decimals: 1 },
         { key: "eject_max_run_sec", label: "Eject Motor Limit", unit: " s", min: 0.1, max: 10, step: 0.1, decimals: 1 },
-        { key: "load_max_run_sec", label: "Load Motor Limit", unit: " s", min: 0.1, max: 30, step: 0.5, decimals: 1 }
+        { key: "load_max_run_sec", label: "Load Motor Limit", unit: " s", min: 0.1, max: 30, step: 0.5, decimals: 1 },
+        { key: "brightness", label: "OLED Brightness", unit: "", min: 0, max: 255, step: 5, decimals: 0, group: "display" },
+        { key: "dim_timeout_min", label: "OLED Dim", unit: " min", min: 0, max: 120, step: 1, decimals: 0, group: "display" },
+        { key: "pixel_shift_px", label: "OLED Pixel Shift", unit: " px", min: 0, max: 4, step: 1, decimals: 0, group: "display" }
     ]
 
     function valueFor(row) {
-        var value = servoSettings[row.key]
+        var source = row.group === "display" ? displaySettings : servoSettings
+        var value = source[row.key]
         if (value === undefined) return 0
+        if (row.key === "dim_timeout_min" && Number(value) === 0) return "OFF"
         if (row.decimals === 0) return Math.round(value)
         return Number(value).toFixed(row.decimals)
     }
 
     function changeValue(direction) {
         var row = settingsItems[hardwareList.currentIndex]
-        var current = Number(servoSettings[row.key])
+        var source = row.group === "display" ? displaySettings : servoSettings
+        var current = Number(source[row.key])
         var next = current + direction * row.step
         next = Math.max(row.min, Math.min(row.max, next))
         next = Number(next.toFixed(row.decimals))
 
-        var updated = Object.assign({}, servoSettings)
+        var updated = Object.assign({}, source)
         updated[row.key] = next
-        servoSettings = updated
-        vcrHardware.setServoSetting(row.key, next)
+        if (row.group === "display") {
+            displaySettings = updated
+            vcrHardware.setDisplaySetting(row.key, next)
+        } else {
+            servoSettings = updated
+            vcrHardware.setServoSetting(row.key, next)
+        }
     }
 
     Component.onCompleted: hardwareList.forceActiveFocus()
@@ -49,7 +61,7 @@ FocusScope {
     AppBar {
         iconSource: "../../assets/images/settings.svg"
         title: "VCR Hardware"
-        subtitle: "Servo Settings"
+        subtitle: "Servo and OLED Settings"
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.topMargin: root.sh * 0.125

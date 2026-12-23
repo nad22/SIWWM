@@ -61,6 +61,12 @@ VcrHardwareController::VcrHardwareController(const QString &appRoot,
     initServos();
     initRemote();
 
+    m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();
+    m_displayTimer.setInterval(1000);
+    connect(&m_displayTimer, &QTimer::timeout,
+            this, &VcrHardwareController::updateDisplayMaintenance);
+    m_displayTimer.start();
+
     m_pollTimer.setInterval(100);
     connect(&m_pollTimer, &QTimer::timeout, this, &VcrHardwareController::pollHardware);
     m_pollTimer.start();
@@ -438,6 +444,11 @@ void VcrHardwareController::pollHardware() {
         if (pressed != button.stable && now - button.lastChangeMs >= button.debounceMs) {
             button.stable = pressed;
             if (pressed) {
+                m_lastDisplayActivityMs = now;
+                if (m_displayDimmed) {
+                    m_displayDimmed = false;
+                    applyDisplayBrightness(m_displayBrightness);
+                }
                 qInfo("[vcr.gpio] stable pressed name=%s bcm=%d event=%s",
                       qPrintable(button.name), button.pin,
                       qPrintable(button.event));
@@ -483,6 +494,9 @@ void VcrHardwareController::pollHardware() {
 void VcrHardwareController::initDisplay() {
     if (!m_displayConfig.value("enabled", true).toBool())
         return;
+    m_displayBrightness = qBound(0, m_displayConfig.value("brightness", 207).toInt(), 255);
+    m_displayDimTimeoutMin = qBound(0, m_displayConfig.value("dim_timeout_min", 0).toInt(), 120);
+    m_displayPixelShiftPx = qBound(0, m_displayConfig.value("pixel_shift_px", 1).toInt(), 4);
 #ifdef Q_OS_LINUX
     const int bus = m_displayConfig.value("bus", 1).toInt();
     QString address = m_displayConfig.value("address", "0x3C").toString().trimmed();
@@ -508,13 +522,15 @@ void VcrHardwareController::initDisplay() {
     const unsigned char commands[] = {
         0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40,
         0x8D, 0x14, 0x20, 0x00, 0xA1, 0xC8, 0xDA, 0x12,
-        0x81, 0xCF, 0xD9, 0xF1, 0xDB, 0x40, 0xA4, 0xA6, 0xAF
+        0x81, 0x00, 0xD9, 0xF1, 0xDB, 0x40, 0xA4, 0xA6, 0xAF
     };
     for (unsigned char command : commands)
         writeDisplayCommand(command);
 
     m_i2cAddress = parsed;
     m_displayAvailable = true;
+    applyDisplayBrightness(m_displayBrightness);
+    m_nextPixelShiftMs = QDateTime::currentMSecsSinceEpoch() + 60000;
     renderDisplay();
 #else
     Q_UNUSED(address);
@@ -522,6 +538,7 @@ void VcrHardwareController::initDisplay() {
 }
 
 void VcrHardwareController::setPixel(int x, int y, bool on) {
+    x += m_displayPixelShiftOffset;
     if (x < 0 || x >= 128 || y < 0 || y >= 64)
         return;
     const int index = x + (y / 8) * 128;
@@ -746,6 +763,15 @@ void VcrHardwareController::renderDisplay() {
         }
     }
 
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_trackingUntilMs > now)
+        drawText(1, 0, "TRACKING");
+    const QString playbackLabel = m_playbackState.compare("STOP", Qt::CaseInsensitive) == 0
+        ? QStringLiteral("STOP")
+        : (m_playbackState.contains("PAUSE", Qt::CaseInsensitive)
+            ? QStringLiteral("PAUSE") : QStringLiteral("PLAY"));
+    drawText(playbackLabel == "PAUSE" ? 103 : 108, 0, playbackLabel);
+
     QString status = m_playbackState;
     if (m_servoSequence == ServoSequence::Eject) status = "EJECT";
     else if (m_servoSequence == ServoSequence::Load) status = "LOAD";
@@ -782,12 +808,52 @@ void VcrHardwareController::setPlaybackState(const QString &state,
                                              int positionSeconds,
                                              int durationSeconds,
                                              const QString &title) {
+    const bool wasPlaying = m_playbackState.contains("PLAY", Qt::CaseInsensitive);
+    const bool isPlaying = state.contains("PLAY", Qt::CaseInsensitive);
+    if (!wasPlaying && isPlaying)
+        m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 3000;
+    if (m_playbackState.compare(state, Qt::CaseInsensitive) != 0) {
+        m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();
+        if (m_displayDimmed) {
+            m_displayDimmed = false;
+            applyDisplayBrightness(m_displayBrightness);
+        }
+    }
     m_playbackState = state;
     m_positionSeconds = std::max(0, positionSeconds);
     m_durationSeconds = std::max(0, durationSeconds);
     if (!title.isEmpty())
         m_title = title;
     renderDisplay();
+}
+
+void VcrHardwareController::applyDisplayBrightness(int value) {
+    if (!m_displayAvailable)
+        return;
+    writeDisplayCommand(0x81);
+    writeDisplayCommand(static_cast<unsigned char>(qBound(0, value, 255)));
+}
+
+void VcrHardwareController::updateDisplayMaintenance() {
+    if (!m_displayAvailable)
+        return;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_displayDimTimeoutMin > 0 && !m_displayDimmed &&
+        now - m_lastDisplayActivityMs >= qint64(m_displayDimTimeoutMin) * 60000) {
+        m_displayDimmed = true;
+        applyDisplayBrightness(0);
+        qInfo("[vcr.display] dimmed after %d idle minutes", m_displayDimTimeoutMin);
+    }
+    if (m_displayPixelShiftPx > 0 && now >= m_nextPixelShiftMs) {
+        static const int shiftPattern[] = {0, 1, 0, -1};
+        m_displayPixelShiftStep = (m_displayPixelShiftStep + 1) % 4;
+        m_displayPixelShiftOffset = shiftPattern[m_displayPixelShiftStep] * m_displayPixelShiftPx;
+        m_nextPixelShiftMs = now + 60000;
+        renderDisplay();
+    } else if (m_trackingUntilMs > 0 && now >= m_trackingUntilMs) {
+        m_trackingUntilMs = 0;
+        renderDisplay();
+    }
 }
 
 bool VcrHardwareController::initPwmChannel(const QString &chipDir,
@@ -912,7 +978,7 @@ QVariantMap VcrHardwareController::getServoSettings() const {
     };
 }
 
-bool VcrHardwareController::saveServoConfig() {
+bool VcrHardwareController::saveHardwareConfig() {
     QDir().mkpath(m_dataRoot);
     QString configPath = m_dataRoot + "/vcr-hardware.json";
     QJsonObject root;
@@ -938,14 +1004,49 @@ bool VcrHardwareController::saveServoConfig() {
     }
 
     root["servos"] = QJsonObject::fromVariantMap(m_servosConfig);
+    root["display"] = QJsonObject::fromVariantMap(m_displayConfig);
 
     QFile output(configPath);
     if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return false;
     output.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
     output.close();
-    qInfo("[vcr.hardware] servo settings saved: %s", qPrintable(configPath));
+    qInfo("[vcr.hardware] hardware settings saved: %s", qPrintable(configPath));
     return true;
+}
+
+QVariantMap VcrHardwareController::getDisplaySettings() const {
+    return {
+        {"brightness", m_displayBrightness},
+        {"dim_timeout_min", m_displayDimTimeoutMin},
+        {"pixel_shift_px", m_displayPixelShiftPx}
+    };
+}
+
+bool VcrHardwareController::setDisplaySetting(const QString &key, double value) {
+    if (key == "brightness") {
+        m_displayBrightness = qBound(0, qRound(value), 255);
+        m_displayConfig["brightness"] = m_displayBrightness;
+        m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();
+        m_displayDimmed = false;
+        applyDisplayBrightness(m_displayBrightness);
+    } else if (key == "dim_timeout_min") {
+        m_displayDimTimeoutMin = qBound(0, qRound(value), 120);
+        m_displayConfig["dim_timeout_min"] = m_displayDimTimeoutMin;
+        m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();
+        m_displayDimmed = false;
+        applyDisplayBrightness(m_displayBrightness);
+    } else if (key == "pixel_shift_px") {
+        m_displayPixelShiftPx = qBound(0, qRound(value), 4);
+        m_displayConfig["pixel_shift_px"] = m_displayPixelShiftPx;
+        m_displayPixelShiftOffset = 0;
+        m_displayPixelShiftStep = 0;
+        m_nextPixelShiftMs = QDateTime::currentMSecsSinceEpoch() + 60000;
+        renderDisplay();
+    } else {
+        return false;
+    }
+    return saveHardwareConfig();
 }
 
 bool VcrHardwareController::setServoSetting(const QString &key, double value) {
@@ -1001,7 +1102,7 @@ bool VcrHardwareController::setServoSetting(const QString &key, double value) {
         setPwmPulse(m_servo2Dir, 500 + (m_servo2OpenAngle * 1900 / 180));
 
     emit stateChanged();
-    return saveServoConfig();
+    return saveHardwareConfig();
 }
 
 void VcrHardwareController::stopAllServoSequences() {

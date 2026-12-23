@@ -19,7 +19,10 @@
   "display": {
     "enabled": true,
     "bus": 1,
-    "address": "0x3C"
+    "address": "0x3C",
+    "brightness": 207,
+    "dim_timeout_min": 0,
+    "pixel_shift_px": 1
   },
   "servos": {
     "enabled": true,

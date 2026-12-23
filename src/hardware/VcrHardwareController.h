@@ -53,6 +53,8 @@ public:
     Q_INVOKABLE void triggerEject();
     Q_INVOKABLE QVariantMap getServoSettings() const;
     Q_INVOKABLE bool setServoSetting(const QString &key, double value);
+    Q_INVOKABLE QVariantMap getDisplaySettings() const;
+    Q_INVOKABLE bool setDisplaySetting(const QString &key, double value);
 
 signals:
     void stateChanged();
@@ -62,6 +64,7 @@ private slots:
     void pollHardware();
     void pollRemote();
     void advanceServoSequence();
+    void updateDisplayMaintenance();
 
 private:
     void loadConfig();
@@ -83,8 +86,9 @@ private:
                         int periodNs,
                         QString &channelDir);
     bool setPwmPulse(const QString &channelDir, int pulseUs);
+    void applyDisplayBrightness(int value);
     bool writeDisplayCommand(unsigned char command);
-    bool saveServoConfig();
+    bool saveHardwareConfig();
 
     void renderDisplay();
     void clearDisplayBuffer();
@@ -114,6 +118,7 @@ private:
     QTimer m_pollTimer;
     QTimer m_remoteTimer;
     QTimer m_servoTimer;
+    QTimer m_displayTimer;
 
     std::vector<ButtonMapping> m_buttons;
     bool m_buttonsAvailable = false;
@@ -122,6 +127,15 @@ private:
     int m_i2cAddress = 0x3C;
     bool m_displayAvailable = false;
     std::vector<unsigned char> m_displayBuffer;
+    int m_displayBrightness = 207;
+    int m_displayDimTimeoutMin = 0;
+    int m_displayPixelShiftPx = 1;
+    int m_displayPixelShiftOffset = 0;
+    int m_displayPixelShiftStep = 0;
+    bool m_displayDimmed = false;
+    qint64 m_lastDisplayActivityMs = 0;
+    qint64 m_trackingUntilMs = 0;
+    qint64 m_nextPixelShiftMs = 0;
 
     bool m_servosAvailable = false;
     QString m_gpioChipName = "gpiochip0";
