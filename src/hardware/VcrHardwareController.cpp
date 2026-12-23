@@ -1294,8 +1294,8 @@ bool VcrHardwareController::setServoSetting(const QString &key, double value) {
 }
 
 void VcrHardwareController::stopAllServoSequences() {
-    setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
-    setPwmPulse(m_servo2Dir, 500 + (m_servo2ClosedAngle * 1900 / 180));
+    setPwmPulse(m_servo1Dir, 0);
+    setPwmPulse(m_servo2Dir, 0);
     m_servoSequence = ServoSequence::None;
     m_servoPhase = 0;
     renderDisplay();
