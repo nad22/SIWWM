@@ -138,11 +138,14 @@ if id -u "${OWNER_USER}" >/dev/null 2>&1 && command -v loginctl >/dev/null 2>&1;
         echo "Warning: could not enable login lingering for ${OWNER_USER}."
     fi
 fi
-if sudo -u "${OWNER_USER}" -H systemctl --user enable zaparoo.service 2>/dev/null; then
-    echo "Enabled Zaparoo user service."
+ZAPAROO_USER_UNIT="${OWNER_HOME:-$(getent passwd "${OWNER_USER}" | cut -d: -f6)}/.config/systemd/user/zaparoo.service"
+ZAPAROO_WANTS="$(dirname "${ZAPAROO_USER_UNIT}")/default.target.wants"
+if sudo -u "${OWNER_USER}" -H sh -c 'test -f "$1"' sh "${ZAPAROO_USER_UNIT}"; then
+    sudo -u "${OWNER_USER}" -H mkdir -p "${ZAPAROO_WANTS}"
+    sudo -u "${OWNER_USER}" -H ln -sfn "${ZAPAROO_USER_UNIT}" "${ZAPAROO_WANTS}/zaparoo.service"
+    echo "Enabled Zaparoo user service for ${OWNER_USER}."
 else
-    echo "Warning: Zaparoo service could not be enabled; run as ${OWNER_USER}:"
-    echo "  systemctl --user enable --now zaparoo.service"
+    echo "Warning: Zaparoo user unit was not found at ${ZAPAROO_USER_UNIT}."
 fi
 
 # Add a SIWWM handoff marker for Zaparoo launcher hooks. Core executes the
