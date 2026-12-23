@@ -137,10 +137,19 @@ bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
         return false;
 
     const QString chip = m_gpioChipName.isEmpty() ? QStringLiteral("gpiochip0") : m_gpioChipName;
+
+    int offset = bcmPin;
+    const QString name = "/sys/class/gpio/" + chip;
+    QString baseText;
+    if (readSysfsValue(name + "/base", baseText)) {
+        bool ok = false;
+        const int base = baseText.toInt(&ok);
+        if (ok) offset = bcmPin - base;
+    }
+
     const QList<QStringList> commands = {
-        {"-c", chip, QString::number(bcmPin)},
-        {"--chip", chip, QString::number(bcmPin)},
-        {chip, QString::number(bcmPin)}
+        {"-c", chip, QString::number(offset)},
+        {"--chip", chip, QString::number(offset)}
     };
     for (const QStringList &args : commands) {
         QProcess process;
@@ -148,8 +157,8 @@ bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
         if (!process.waitForStarted(500) || !process.waitForFinished(500))
             continue;
         if (process.exitCode() != 0) {
-            qWarning("[vcr.gpio] gpioget pin=%d chip=%s args=%s command failed: %s",
-                     bcmPin, qPrintable(chip), qPrintable(args.join(' ')),
+            qWarning("[vcr.gpio] gpioget bcm=%d chip=%s offset=%d args=%s command failed: %s",
+                     bcmPin, qPrintable(chip), offset, qPrintable(args.join(' ')),
                      qPrintable(QString::fromUtf8(process.readAllStandardError()).trimmed()));
             continue;
         }
@@ -260,8 +269,18 @@ QString VcrHardwareController::findGpioChip() {
     const QStringList chips = QDir("/dev").entryList({"gpiochip*"}, QDir::System);
 
     for (const QString &chip : chips) {
+        QString baseText;
+        int offset = 27;
+        if (readSysfsValue("/sys/class/gpio/" + chip + "/base", baseText)) {
+            bool ok = false;
+            const int base = baseText.toInt(&ok);
+            if (ok) {
+                const int sysfsValue = 27 - base;
+                if (sysfsValue >= 0) offset = sysfsValue;
+            }
+        }
         QProcess probe;
-        probe.start(QStandardPaths::findExecutable("gpioget"), {"-c", chip, "27"});
+        probe.start(QStandardPaths::findExecutable("gpioget"), {"-c", chip, QString::number(offset)});
         if (probe.waitForStarted(500) && probe.waitForFinished(500) && probe.exitCode() == 0) {
             qInfo("[vcr.gpio] using %s", qPrintable(chip));
             return chip;
