@@ -74,7 +74,7 @@ private:
     bool readGpiodValue(int bcmPin, QString &value) const;
     bool writeSysfsValue(const QString &path, const QString &value) const;
     bool exportGpio(int pin);
-    int resolveGpioPin(int bcmPin);
+    int resolveGpioPin(int bcmPin) const;
 
     bool applyPullUp(int bcmPin);
     QString findGpioChip();

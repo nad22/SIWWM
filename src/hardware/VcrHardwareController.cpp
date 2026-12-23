@@ -190,7 +190,6 @@ bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
         }
     }
 
-    const int resolvedPin = resolveGpioPin(bcmPin);
     const QString sysfsValuePath = QString("/sys/class/gpio/gpio%1/value").arg(resolvedPin);
     QString sysfsValue;
     if (readSysfsValue(sysfsValuePath, sysfsValue)) {
@@ -214,7 +213,7 @@ bool VcrHardwareController::writeSysfsValue(const QString &path, const QString &
     return file.write(value.toLatin1()) >= 0;
 }
 
-int VcrHardwareController::resolveGpioPin(int bcmPin) {
+int VcrHardwareController::resolveGpioPin(int bcmPin) const {
 #ifdef Q_OS_LINUX
     struct ChipInfo { int base; int ngpio; QString label; };
     QVector<ChipInfo> chips;
