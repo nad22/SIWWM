@@ -262,6 +262,19 @@ Window {
             item.forceActiveFocus()
             if (!root._startupNavigated) {
                 root._startupNavigated = true
+                if (startupMediaPath) {
+                root.appNavStack.push({
+                    source: moduleLoader.source,
+                    params: root.appCurrentParams,
+                    listState: {}
+                })
+                moduleLoader.setSource("modules/local_files/views/Root.qml", {
+                    "navParams": {
+                        "startupMediaPath": startupMediaPath,
+                        "fromAppStartup": true
+                    }
+                })
+            } else {
                 var entryPoint = appCore.startupModuleEntryPoint()
                 if (entryPoint) {
                     root.appNavStack.push({
@@ -271,6 +284,7 @@ Window {
                     })
                     moduleLoader.setSource(entryPoint, { "navParams": { fromAppStartup: true } })
                 }
+            }
             }
         }
 

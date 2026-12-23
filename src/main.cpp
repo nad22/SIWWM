@@ -218,6 +218,16 @@ int main(int argc, char *argv[]) {
     // under its context-property name, and its optional signals/slots connected by
     // introspection. The module ID lives in exactly one place per module.
     QQmlContext *ctx = engine.rootContext();
+
+    QString startupMediaPath;
+    const QStringList appArgs = app.arguments();
+    for (int i = 0; i + 1 < appArgs.size(); ++i) {
+        if (appArgs.at(i) == QStringLiteral("--play-media")) {
+            startupMediaPath = appArgs.at(i + 1);
+            break;
+        }
+    }
+    ctx->setContextProperty("startupMediaPath", startupMediaPath);
     appCore.registerModule("com.240mp.local_files",  "localFilesBackend",  &localFiles,  ctx);
     appCore.registerModule("com.240mp.plex",         "plexBackend",        &plexBackend, ctx);
     appCore.registerModule("com.240mp.jellyfin",     "jellyfinBackend",    &jellyfinBackend, ctx);

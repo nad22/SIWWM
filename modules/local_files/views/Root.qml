@@ -64,6 +64,12 @@ FocusScope {
     }
 
     Component.onCompleted: {
-        navigateTo("Items.qml", {})
+        if (navParams.startupMediaPath) {
+            var path = navParams.startupMediaPath
+            var title = path.substring(path.lastIndexOf("/") + 1)
+            replaceWith("Player.qml", { "filePath": path, "title": title })
+        } else {
+            navigateTo("Items.qml", {})
+        }
     }
 }

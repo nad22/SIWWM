@@ -181,20 +181,44 @@ allow_execute = ["touch ${HANDOFF_MARKER}"]
 ZAPAROO_CONFIG
 else
     if ! grep -q 'before_media_start' "${ZAPAROO_CONFIG}"; then
-        sudo -u "${OWNER_USER}" -H tee -a "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_CONFIG_APPEND
+        if grep -q '^\[launchers\]' "${ZAPAROO_CONFIG}"; then
+            sudo -u "${OWNER_USER}" -H sed -i "s|^\[launchers\]$|[launchers]\nbefore_media_start = \"**execute:touch ${HANDOFF_MARKER}||**delay:1000\"|" "${ZAPAROO_CONFIG}"
+        else
+            sudo -u "${OWNER_USER}" -H tee -a "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_CONFIG_APPEND
 
 [launchers]
 before_media_start = "**execute:touch ${HANDOFF_MARKER}||**delay:1000"
 ZAPAROO_CONFIG_APPEND
+        fi
     fi
     if ! grep -q 'allow_execute' "${ZAPAROO_CONFIG}"; then
-        sudo -u "${OWNER_USER}" -H tee -a "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_ZAPSCRIPT_APPEND
+        if grep -q '^\[zapscript\]' "${ZAPAROO_CONFIG}"; then
+            sudo -u "${OWNER_USER}" -H sed -i "s|^\[zapscript\]$|[zapscript]\nallow_execute = [\"touch ${HANDOFF_MARKER}\"]|" "${ZAPAROO_CONFIG}"
+        else
+            sudo -u "${OWNER_USER}" -H tee -a "${ZAPAROO_CONFIG}" > /dev/null << ZAPAROO_ZAPSCRIPT_APPEND
 
 [zapscript]
 allow_execute = ["touch ${HANDOFF_MARKER}"]
 ZAPAROO_ZAPSCRIPT_APPEND
+        fi
     fi
 fi
+
+ZAPAROO_LAUNCHERS="${OWNER_HOME}/.local/share/zaparoo/launchers"
+sudo -u "${OWNER_USER}" -H mkdir -p "${ZAPAROO_LAUNCHERS}"
+sudo -u "${OWNER_USER}" -H tee "${ZAPAROO_LAUNCHERS}/SIWWM.toml" > /dev/null << ZAPAROO_LAUNCHER
+[[launchers.custom]]
+id = "SIWWM"
+system = "Video"
+media_dirs = [
+  "${OWNER_HOME}/.local/share/SIWWM/media",
+  "${OWNER_HOME}/.local/share/SIWWM/tv",
+  "${OWNER_HOME}/.local/share/SIWWM/ambient"
+]
+file_exts = [".mp4", ".mkv", ".avi", ".mov", ".m4v", ".webm", ".wmv", ".flv", ".f4v", ".mpg", ".mpeg", ".vob"]
+execute = "/usr/local/bin/siwwm --play-media \"[[media_path]]\""
+lifecycle = "blocking"
+ZAPAROO_LAUNCHER
 
 # ── Download tarball ───────────────────────────────────────────────────────────
 echo "Downloading ${TARBALL}..."
