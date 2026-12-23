@@ -283,6 +283,8 @@ int main(int argc, char *argv[]) {
                              QTimer::singleShot(400, &mpvController, [&mpvController] { mpvController.stop(); });
                          } else if (event == "STOPPED" || event == "EJECT_COMPLETE") {
                              mpvController.stop();
+                         } else if (event == "EJECT_STARTED") {
+                             mpvController.stop();
                          } else if (event == "PLAY" || event == "PLAY_PAUSE" || event == "PLAYPAUSE" || event == "PAUSE") {
                              if (mpvController.shuttling())
                                  mpvController.stopShuttle();

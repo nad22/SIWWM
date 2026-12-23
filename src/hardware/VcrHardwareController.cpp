@@ -919,7 +919,12 @@ void VcrHardwareController::setPlaybackState(const QString &state,
     const bool wasPlaying = m_playbackState.contains("PLAY", Qt::CaseInsensitive);
     const bool isPlaying = state.contains("PLAY", Qt::CaseInsensitive);
     if (!wasPlaying && isPlaying) {
-        m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 3000;
+        qWarning("[vcr.hardware] forcing LOAD servo neutral before playback starts");
+        setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
+        if (m_servoSequence == ServoSequence::Load)
+            m_servoSequence = ServoSequence::None;
+        m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 10000;
+        qInfo("[vcr.display] TRACKING indicator active for playback start");
         m_displayClockMode = false;
     } else if (state.compare("STOP", Qt::CaseInsensitive) == 0) {
         m_displayClockMode = true;
@@ -1303,6 +1308,11 @@ bool VcrHardwareController::stopLoad() {
 void VcrHardwareController::triggerLoad() {
     if (!m_servosAvailable)
         return;
+    if (m_playbackState.compare("STOP", Qt::CaseInsensitive) != 0) {
+        qInfo("[vcr.hardware] LOAD ignored while playback is active: state=%s",
+              qPrintable(m_playbackState));
+        return;
+    }
     if (m_loadSwitchConsumed) {
         qInfo("[vcr.hardware] LOAD ignored: activation already handled");
         return;
@@ -1333,6 +1343,11 @@ void VcrHardwareController::triggerLoad() {
 void VcrHardwareController::triggerEject() {
     if (!m_servosAvailable)
         return;
+    if (m_playbackState.compare("STOP", Qt::CaseInsensitive) != 0) {
+        qInfo("[vcr.hardware] EJECT ignored while playback is active: state=%s",
+              qPrintable(m_playbackState));
+        return;
+    }
     if (!m_loadSwitchActive || !m_loadEndstopActive) {
         qInfo("[vcr.hardware] EJECT ignored: LOAD=%d LOAD_STOP=%d",
               m_loadSwitchActive ? 1 : 0, m_loadEndstopActive ? 1 : 0);
