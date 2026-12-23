@@ -132,6 +132,19 @@ bool VcrHardwareController::readSysfsValue(const QString &path, QString &value) 
 
 bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
 #ifdef Q_OS_LINUX
+    const int resolvedPin = resolveGpioPin(bcmPin);
+    const QStringList sysfsCandidates = {
+        QString("/sys/class/gpio/gpio%1/value").arg(resolvedPin),
+        QString("/sys/class/gpio/gpio%1/value").arg(bcmPin)
+    };
+    for (const QString &path : sysfsCandidates) {
+        QString raw;
+        if (readSysfsValue(path, raw) && (raw == "0" || raw == "1")) {
+            value = raw;
+            return true;
+        }
+    }
+
     const QString executable = QStandardPaths::findExecutable("gpioget");
     if (executable.isEmpty())
         return false;
@@ -157,9 +170,14 @@ bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
         if (!process.waitForStarted(500) || !process.waitForFinished(500))
             continue;
         if (process.exitCode() != 0) {
-            qWarning("[vcr.gpio] gpioget bcm=%d chip=%s offset=%d args=%s command failed: %s",
-                     bcmPin, qPrintable(chip), offset, qPrintable(args.join(' ')),
-                     qPrintable(QString::fromUtf8(process.readAllStandardError()).trimmed()));
+            static qint64 lastDetailLog = 0;
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            if (now - lastDetailLog > 5000) {
+                lastDetailLog = now;
+                qWarning("[vcr.gpio] gpioget bcm=%d chip=%s offset=%d args=%s command failed: %s",
+                         bcmPin, qPrintable(chip), offset, qPrintable(args.join(' ')),
+                         qPrintable(QString::fromUtf8(process.readAllStandardError()).trimmed()));
+            }
             continue;
         }
 
@@ -168,6 +186,18 @@ bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
         QRegularExpressionMatch match = rx.match(output);
         if (match.hasMatch()) {
             value = match.captured(1);
+            return true;
+        }
+    }
+
+    const int resolvedPin = resolveGpioPin(bcmPin);
+    const QString sysfsValuePath = QString("/sys/class/gpio/gpio%1/value").arg(resolvedPin);
+    QString sysfsValue;
+    if (readSysfsValue(sysfsValuePath, sysfsValue)) {
+        if (sysfsValue == "0" || sysfsValue == "1") {
+            value = sysfsValue;
+            qInfo("[vcr.gpio] gpioget unavailable; BCM%d read via sysfs GPIO%d=%s",
+                  bcmPin, resolvedPin, qPrintable(value));
             return true;
         }
     }
@@ -344,6 +374,10 @@ void VcrHardwareController::initButtons() {
             continue;
 
         applyPullUp(pin);
+        const int resolvedPin = resolveGpioPin(pin);
+        exportGpio(resolvedPin);
+        writeSysfsValue(QString("/sys/class/gpio/gpio%1/direction").arg(resolvedPin), "in");
+        writeSysfsValue(QString("/sys/class/gpio/gpio%1/active_low").arg(resolvedPin), "0");
         ButtonMapping button;
         button.name = name;
         button.pin = pin;
@@ -384,7 +418,8 @@ void VcrHardwareController::pollHardware() {
             static qint64 lastGpiodError = 0;
             if (now - lastGpiodError > 5000) {
                 lastGpiodError = now;
-                qWarning("[vcr.gpio] gpioget read failed for bcm=%d", button.pin);
+                qWarning("[vcr.gpio] gpioget read failed for bcm=%d chip=%s",
+                     button.pin, qPrintable(m_gpioChipName));
             }
             continue;
         }
@@ -770,10 +805,23 @@ bool VcrHardwareController::initPwmChannel(const QString &chipDir,
     if (!QDir(channelDir).exists())
         return false;
 
-    writeSysfsValue(channelDir + "/enable", "0");
-    writeSysfsValue(channelDir + "/duty_cycle", "0");
-    writeSysfsValue(channelDir + "/period", QString::number(periodNs));
-    writeSysfsValue(channelDir + "/enable", "1");
+    if (!writeSysfsValue(channelDir + "/enable", "0") ||
+        !writeSysfsValue(channelDir + "/duty_cycle", "0") ||
+        !writeSysfsValue(channelDir + "/period", QString::number(periodNs)) ||
+        !writeSysfsValue(channelDir + "/enable", "1")) {
+        qWarning("[vcr.hardware] PWM write failed channel=%s", qPrintable(channelDir));
+        return false;
+    }
+
+    QString enableValue;
+    QString periodValue;
+    if (!readSysfsValue(channelDir + "/enable", enableValue) ||
+        !readSysfsValue(channelDir + "/period", periodValue)) {
+        qWarning("[vcr.hardware] PWM readback failed channel=%s", qPrintable(channelDir));
+        return false;
+    }
+    qInfo("[vcr.hardware] PWM ready channel=%s enable=%s period=%s",
+          qPrintable(channelDir), qPrintable(enableValue), qPrintable(periodValue));
     return true;
 #else
     Q_UNUSED(chipDir); Q_UNUSED(channel); Q_UNUSED(periodNs); channelDir.clear();
@@ -791,10 +839,26 @@ void VcrHardwareController::initServos() {
     if (!m_servosConfig.value("enabled", true).toBool())
         return;
 #ifdef Q_OS_LINUX
-    const QString chip = m_servosConfig.value("pwm_chip", "pwmchip0").toString();
-    const QString chipDir = "/sys/class/pwm/" + chip;
-    if (!QDir(chipDir).exists())
+    QString chip = m_servosConfig.value("pwm_chip", "pwmchip0").toString();
+    QString chipDir = "/sys/class/pwm/" + chip;
+    if (!QDir(chipDir).exists()) {
+        for (const QFileInfo &info : QDir("/sys/class/pwm").entryInfoList({"pwmchip*"}, QDir::Dirs)) {
+            const QString candidate = info.filePath();
+            QString npwm;
+            if (readSysfsValue(candidate + "/npwm", npwm) && npwm.toInt() >= 2) {
+                chip = info.fileName();
+                chipDir = candidate;
+                qInfo("[vcr.hardware] PWM chip fallback selected=%s npwm=%s",
+                      qPrintable(chip), qPrintable(npwm));
+                break;
+            }
+        }
+    }
+    if (!QDir(chipDir).exists()) {
+        qWarning("[vcr.hardware] PWM chip unavailable; servo control disabled");
+        m_servosAvailable = false;
         return;
+    }
 
     m_servoPeriodNs = m_servosConfig.value("period_ns", 20000000).toInt();
     const QVariantMap servo1 = m_servosConfig.value("servo1").toMap();

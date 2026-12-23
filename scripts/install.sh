@@ -90,6 +90,16 @@ echo 'KERNEL=="tty0", GROUP="tty", MODE="0620"' \
 sudo udevadm control --reload-rules
 sudo udevadm trigger /dev/tty0
 
+# PWM sysfs channels are exported after the service starts. Let the SIWWM
+# owner group write enable, period and duty_cycle instead of silently failing.
+sudo tee /etc/udev/rules.d/99-siwwm-pwm.rules > /dev/null << 'PWM_RULES'
+SUBSYSTEM=="pwm", KERNEL=="pwmchip*", ACTION=="add", GROUP="gpio", MODE="0660"
+SUBSYSTEM=="pwm", KERNEL=="pwm[0-9]*", ACTION=="add", GROUP="gpio", MODE="0660"
+SUBSYSTEM=="pwm", KERNEL=="pwm[0-9]*", ACTION=="change", GROUP="gpio", MODE="0660"
+PWM_RULES
+sudo udevadm control --reload-rules
+sudo udevadm trigger --subsystem-match=pwm
+
 # ── Choose install owner ──────────────────────────────────────────────────────
 # Asked up front so the extract step can hand /opt/siwwm to the user the app
 # will run as — the launcher applies in-app staged updates there without root.
