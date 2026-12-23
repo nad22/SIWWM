@@ -132,18 +132,35 @@ bool VcrHardwareController::readSysfsValue(const QString &path, QString &value) 
 
 bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
 #ifdef Q_OS_LINUX
-    QProcess process;
-    process.start("gpioget", {"gpiochip0", QString::number(bcmPin)});
-    if (!process.waitForStarted(500) || !process.waitForFinished(500))
+    const QString executable = QStandardPaths::findExecutable("gpioget");
+    if (executable.isEmpty())
         return false;
-    if (process.exitCode() != 0)
-        return false;
-    value = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
-    return value == "0" || value == "1";
+
+    const QString chip = m_gpioChipName.isEmpty() ? QStringLiteral("gpiochip0") : m_gpioChipName;
+    const QList<QStringList> commands = {
+        {"--numeric", chip, QString::number(bcmPin)},
+        {chip, QString::number(bcmPin)}
+    };
+    for (const QStringList &args : commands) {
+        QProcess process;
+        process.start(executable, args);
+        if (!process.waitForStarted(500) || !process.waitForFinished(500))
+            continue;
+        if (process.exitCode() != 0)
+            continue;
+
+        const QString output = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+        QRegularExpression rx("([01])\\s*$");
+        QRegularExpressionMatch match = rx.match(output);
+        if (match.hasMatch()) {
+            value = match.captured(1);
+            return true;
+        }
+    }
 #else
     Q_UNUSED(bcmPin); Q_UNUSED(value);
-    return false;
 #endif
+    return false;
 }
 
 bool VcrHardwareController::writeSysfsValue(const QString &path, const QString &value) const {
@@ -230,18 +247,23 @@ bool VcrHardwareController::applyPullUp(int bcmPin) {
 
 QString VcrHardwareController::findGpioChip() {
 #ifdef Q_OS_LINUX
-    const QString executable = QStandardPaths::findExecutable("gpioget");
-    if (executable.isEmpty())
+    if (QStandardPaths::findExecutable("gpioget").isEmpty()) {
+        qWarning("[vcr.gpio] gpioget not found");
         return {};
-    for (const QFileInfo &info : QDir("/dev").entryInfoList({"gpiochip*"}, QDir::System)) {
-        QString chip = info.fileName();
-        QProcess process;
-        process.start(executable, {"--numeric", chip, "0"});
-        if (process.waitForStarted(500) && process.waitForFinished(500) && process.exitCode() == 0)
-            return chip;
+    }
+
+    const QStringList chips = QDir("/dev").entryList({"gpiochip*"}, QDir::System);
+    if (chips.contains("gpiochip0")) {
+        qInfo("[vcr.gpio] using gpiochip0");
+        return "gpiochip0";
+    }
+    if (!chips.isEmpty()) {
+        qInfo("[vcr.gpio] using %s", qPrintable(chips.first()));
+        return chips.first();
     }
 #else
 #endif
+    qWarning("[vcr.gpio] no /dev/gpiochip* devices found");
     return {};
 }
 
@@ -295,22 +317,16 @@ void VcrHardwareController::initButtons() {
         button.debounceMs = name == "eject" ? 80 : (name == "load_endstop" ? 30 : 50);
         button.activeLow = true;
 
-        const QString executable = QStandardPaths::findExecutable("gpioget");
-        if (!executable.isEmpty()) {
-            QProcess process;
-            process.start(executable, {"--numeric", m_gpioChipName, QString::number(pin)});
-            if (process.waitForStarted(500) && process.waitForFinished(500) && process.exitCode() == 0) {
-                const QString output = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
-                const bool pressed = output.endsWith("0");
-                button.lastRaw = pressed;
-                button.stable = pressed;
-                qInfo("[vcr.gpio] init name=%s bcm=%d raw=%s pressed=%d",
-                      qPrintable(button.name), pin, qPrintable(output), pressed ? 1 : 0);
-            } else {
-                qWarning("[vcr.gpio] init name=%s bcm=%d gpioget failed: %s",
-                         qPrintable(button.name), pin,
-                         qPrintable(QString::fromUtf8(process.readAllStandardError()).trimmed()));
-            }
+        QString value;
+        if (readGpiodValue(pin, value)) {
+            const bool pressed = value == "0";
+            button.lastRaw = pressed;
+            button.stable = pressed;
+            qInfo("[vcr.gpio] init name=%s bcm=%d raw=%s pressed=%d",
+                  qPrintable(button.name), pin, qPrintable(value), pressed ? 1 : 0);
+        } else {
+            qWarning("[vcr.gpio] init name=%s bcm=%d gpioget failed",
+                     qPrintable(button.name), pin);
         }
 
         m_buttons.push_back(button);
@@ -325,41 +341,19 @@ void VcrHardwareController::initButtons() {
 
 void VcrHardwareController::pollHardware() {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (m_buttons.empty() || m_gpioChipName.isEmpty())
+    if (m_buttons.empty())
         return;
 
-    QStringList pinArgs;
-    for (const ButtonMapping &button : m_buttons)
-        pinArgs.append(QString::number(button.pin));
-
-    const QString executable = QStandardPaths::findExecutable("gpioget");
-    if (executable.isEmpty())
-        return;
-
-    QProcess process;
-    process.start(executable, QStringList{"--numeric", m_gpioChipName} + pinArgs);
-    if (!process.waitForStarted(500) || !process.waitForFinished(500) || process.exitCode() != 0) {
-        static qint64 lastGpiodError = 0;
-        if (now - lastGpiodError > 5000) {
-            lastGpiodError = now;
-            qWarning("[vcr.gpio] gpioget batch failed: %s",
-                     qPrintable(QString::fromUtf8(process.readAllStandardError()).trimmed()));
+    for (ButtonMapping &button : m_buttons) {
+        QString value;
+        if (!readGpiodValue(button.pin, value)) {
+            static qint64 lastGpiodError = 0;
+            if (now - lastGpiodError > 5000) {
+                lastGpiodError = now;
+                qWarning("[vcr.gpio] gpioget read failed for bcm=%d", button.pin);
+            }
+            continue;
         }
-        return;
-    }
-
-    const QStringList values = QString::fromUtf8(process.readAllStandardOutput()).trimmed().split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
-    if (values.size() != m_buttons.size()) {
-        qWarning("[vcr.gpio] gpioget batch returned %lld values for %lld buttons: %s",
-                 static_cast<long long>(values.size()), static_cast<long long>(m_buttons.size()),
-                 qPrintable(QString::fromUtf8(process.readAllStandardOutput()).trimmed()));
-        return;
-    }
-
-    for (int i = 0; i < m_buttons.size(); ++i) {
-        ButtonMapping &button = m_buttons[i];
-        const QString token = values.at(i);
-        const QString value = token.endsWith("0") ? "0" : "1";
 
         const bool pressed = button.activeLow ? (value == "0") : (value == "1");
         if (button.name == "load")
