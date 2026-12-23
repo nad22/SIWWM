@@ -47,6 +47,7 @@ public:
                                       int positionSeconds,
                                       int durationSeconds,
                                       const QString &title);
+    Q_INVOKABLE void stopAllServoSequences();
     Q_INVOKABLE void triggerLoad();
     Q_INVOKABLE bool stopLoad();
     Q_INVOKABLE void triggerEject();

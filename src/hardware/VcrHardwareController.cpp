@@ -831,6 +831,15 @@ bool VcrHardwareController::setServoSetting(const QString &key, double value) {
     return saveServoConfig();
 }
 
+void VcrHardwareController::stopAllServoSequences() {
+    setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
+    setPwmPulse(m_servo2Dir, 500 + (m_servo2ClosedAngle * 1900 / 180));
+    m_servoSequence = ServoSequence::None;
+    m_servoPhase = 0;
+    renderDisplay();
+    qWarning("[vcr.hardware] emergency servo stop");
+}
+
 bool VcrHardwareController::stopLoad() {
     if (m_servoSequence != ServoSequence::Load)
         return false;

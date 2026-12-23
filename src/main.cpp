@@ -10,6 +10,8 @@
 #include <QQuickWindow>
 #include <QScreen>
 #include <QTimer>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <locale.h>
 #include <csignal>
 
@@ -76,6 +78,21 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("SIWWM");
     app.setApplicationVersion(QStringLiteral(APP_VERSION));
+
+    const QStringList appArgs = app.arguments();
+    for (int i = 0; i + 1 < appArgs.size(); ++i) {
+        if (appArgs.at(i) == QStringLiteral("--play-media")) {
+            QLocalSocket probe;
+            probe.connectToServer(QStringLiteral("siwwm-zaparoo"));
+            if (probe.waitForConnected(500)) {
+                probe.write(appArgs.at(i + 1).toUtf8());
+                probe.waitForBytesWritten(500);
+                probe.disconnectFromServer();
+                return 0;
+            }
+            break;
+        }
+    }
 
     // Hide cursor — 240-MP is keyboard/gamepad-only so the cursor serves no
     // purpose. Hidden on all of Linux: headless EGLFS and desktop compositors
@@ -171,6 +188,25 @@ int main(int argc, char *argv[]) {
     MpvController       mpvController(appRoot, dataRoot, &appCore, &displayHandoff);
     InputManager        inputManager(dataRoot, &appCore);
     VcrHardwareController vcrHardware(appRoot, dataRoot);
+
+    QLocalServer zaparooServer;
+    zaparooServer.removeServer(QStringLiteral("siwwm-zaparoo"));
+    if (zaparooServer.listen(QStringLiteral("siwwm-zaparoo"))) {
+        QObject::connect(&zaparooServer, &QLocalServer::newConnection, [&]() {
+            QLocalSocket *socket = zaparooServer.nextPendingConnection();
+            QObject::connect(socket, &QLocalSocket::readyRead, socket, [&, socket]() {
+                const QString path = QString::fromUtf8(socket->readAll()).trimmed();
+                if (!path.isEmpty()) {
+                    vcrHardware.stopAllServoSequences();
+                    appCore.emitZaparooMediaRequested(path);
+                }
+            });
+            QObject::connect(socket, &QLocalSocket::disconnected, socket, &QLocalSocket::deleteLater);
+        });
+    } else {
+        qWarning("[Zaparoo] Could not create media handoff socket: %s",
+                 qPrintable(zaparooServer.errorString()));
+    }
     IdleTracker         idleTracker(60);   // disabled until Main.qml applies the saved setting
     UpdateManager       updateManager(appRoot, dataRoot);
 
@@ -220,7 +256,6 @@ int main(int argc, char *argv[]) {
     QQmlContext *ctx = engine.rootContext();
 
     QString startupMediaPath;
-    const QStringList appArgs = app.arguments();
     for (int i = 0; i + 1 < appArgs.size(); ++i) {
         if (appArgs.at(i) == QStringLiteral("--play-media")) {
             startupMediaPath = appArgs.at(i + 1);

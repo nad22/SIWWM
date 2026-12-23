@@ -115,6 +115,13 @@ Window {
 
     Connections {
         target: appCore
+        function onZaparooMediaRequested(path) {
+            root.appNavStack = []
+            root.appCurrentParams = {}
+            moduleLoader.setSource("modules/local_files/views/Root.qml", {
+                "navParams": { "startupMediaPath": path, "fromAppStartup": true }
+            })
+        }
         function onAppSettingChanged(key, value) {
             if (key === "color_scheme") {
                 root.currentTheme = value

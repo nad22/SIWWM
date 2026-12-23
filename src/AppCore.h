@@ -58,6 +58,7 @@ public:
     // or empty when the module is unknown. Lets one module route into another
     // without hardcoding a path across module boundaries.
     Q_INVOKABLE QString module_entry_point(const QString &moduleId) const;
+    void emitZaparooMediaRequested(const QString &path) { emit zaparooMediaRequested(path); }
 
     // Registers a module backend: stores it for action routing, exposes it to QML under
     // contextProperty, and connects its optional signals/slots by introspection (only
@@ -67,6 +68,7 @@ public:
 
 signals:
     void modulesLoaded(const QVariantList &modules);
+    void zaparooMediaRequested(const QString &path);
     void appSettingChanged(const QString &key, const QString &value);
     void moduleSettingChanged(const QString &moduleId, const QString &key, const QVariant &value);
     void dynamicOptionsReady(const QString &moduleId, const QString &key, const QVariant &options);
