@@ -61,7 +61,7 @@ VcrHardwareController::VcrHardwareController(const QString &appRoot,
     initServos();
     initRemote();
 
-    m_pollTimer.setInterval(20);
+    m_pollTimer.setInterval(100);
     connect(&m_pollTimer, &QTimer::timeout, this, &VcrHardwareController::pollHardware);
     m_pollTimer.start();
 
@@ -146,8 +146,12 @@ bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
         process.start(executable, args);
         if (!process.waitForStarted(500) || !process.waitForFinished(500))
             continue;
-        if (process.exitCode() != 0)
+        if (process.exitCode() != 0) {
+            qWarning("[vcr.gpio] gpioget pin=%d chip=%s command failed: %s",
+                     bcmPin, qPrintable(chip),
+                     qPrintable(QString::fromUtf8(process.readAllStandardError()).trimmed()));
             continue;
+        }
 
         const QString output = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
         QRegularExpression rx("([01])\\s*$");
@@ -343,6 +347,60 @@ void VcrHardwareController::pollHardware() {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_buttons.empty())
         return;
+
+    QStringList pinArgs;
+    for (const ButtonMapping &button : m_buttons)
+        pinArgs.append(QString::number(button.pin));
+
+    const QString executable = QStandardPaths::findExecutable("gpioget");
+    if (!executable.isEmpty() && !m_gpioChipName.isEmpty()) {
+        QProcess batch;
+        batch.start(executable, QStringList{"--numeric", m_gpioChipName} + pinArgs);
+        if (batch.waitForStarted(500) && batch.waitForFinished(500) && batch.exitCode() == 0) {
+            const QString stdoutText = QString::fromUtf8(batch.readAllStandardOutput()).trimmed();
+            const QStringList values = stdoutText.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+            if (values.size() == m_buttons.size()) {
+                for (int i = 0; i < m_buttons.size(); ++i) {
+                    ButtonMapping &button = m_buttons[i];
+                    const QString value = values.at(i);
+                    const bool pressed = button.activeLow ? (value == "0") : (value == "1");
+                    if (button.name == "load")
+                        m_loadSwitchActive = pressed;
+                    else if (button.name == "load_endstop")
+                        m_loadEndstopActive = pressed;
+                    if (pressed != button.lastRaw) {
+                        button.lastRaw = pressed;
+                        button.lastChangeMs = now;
+                        qInfo("[vcr.gpio] raw transition name=%s bcm=%d raw=%s pressed=%d",
+                              qPrintable(button.name), button.pin,
+                              qPrintable(value), pressed ? 1 : 0);
+                    }
+                    if (pressed != button.stable && now - button.lastChangeMs >= button.debounceMs) {
+                        button.stable = pressed;
+                        if (pressed) {
+                            qInfo("[vcr.gpio] stable pressed name=%s bcm=%d event=%s",
+                                  qPrintable(button.name), button.pin, qPrintable(button.event));
+                            if (button.event == "EJECT") triggerEject();
+                            else if (button.event == "LOAD") triggerLoad();
+                            else if (button.event == "LOAD_STOP") emit actionRequested("LOAD_STOP");
+                            else emit actionRequested(button.event);
+                        } else {
+                            qInfo("[vcr.gpio] stable released name=%s bcm=%d event=%s",
+                                  qPrintable(button.name), button.pin, qPrintable(button.event));
+                        }
+                        emit stateChanged();
+                    }
+                }
+                return;
+            }
+            qWarning("[vcr.gpio] numeric batch returned %lld values for %lld buttons: %s",
+                     static_cast<long long>(values.size()), static_cast<long long>(m_buttons.size()),
+                     qPrintable(stdoutText));
+        } else {
+            qWarning("[vcr.gpio] numeric batch failed: %s",
+                     qPrintable(QString::fromUtf8(batch.readAllStandardError()).trimmed()));
+        }
+    }
 
     for (ButtonMapping &button : m_buttons) {
         QString value;
