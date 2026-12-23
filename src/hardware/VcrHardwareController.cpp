@@ -918,6 +918,10 @@ void VcrHardwareController::setPlaybackState(const QString &state,
 
     const bool wasPlaying = m_playbackState.contains("PLAY", Qt::CaseInsensitive);
     const bool isPlaying = state.contains("PLAY", Qt::CaseInsensitive);
+        qInfo("[vcr.playback] state=%s->%s position=%d duration=%d servo_sequence=%d load=%d endstop=%d",
+            qPrintable(m_playbackState), qPrintable(state), positionSeconds, durationSeconds,
+            static_cast<int>(m_servoSequence), m_loadSwitchActive ? 1 : 0,
+            m_loadEndstopActive ? 1 : 0);
     if (!wasPlaying && isPlaying) {
         if (m_servoSequence != ServoSequence::None) {
             qWarning("[vcr.hardware] stopping active cassette servo before playback starts");
@@ -1070,7 +1074,10 @@ bool VcrHardwareController::preparePwmChannel(const QString &chip, int channel) 
 bool VcrHardwareController::setPwmPulse(const QString &channelDir, int pulseUs) {
     if (channelDir.isEmpty())
         return false;
-    return writeSysfsValue(channelDir + "/duty_cycle", QString::number(pulseUs * 1000));
+    const bool ok = writeSysfsValue(channelDir + "/duty_cycle", QString::number(pulseUs * 1000));
+    qInfo("[vcr.servo] pulse channel=%s pulse_us=%d duty_ns=%d result=%d",
+          qPrintable(channelDir), pulseUs, pulseUs * 1000, ok ? 1 : 0);
+    return ok;
 }
 
 void VcrHardwareController::initServos() {
@@ -1306,6 +1313,9 @@ bool VcrHardwareController::stopLoad() {
 }
 
 void VcrHardwareController::triggerLoad() {
+    qInfo("[vcr.servo] LOAD requested servos=%d load=%d endstop=%d sequence=%d",
+          m_servosAvailable ? 1 : 0, m_loadSwitchActive ? 1 : 0,
+          m_loadEndstopActive ? 1 : 0, static_cast<int>(m_servoSequence));
     if (!m_servosAvailable)
         return;
     if (m_playbackState.compare("STOP", Qt::CaseInsensitive) != 0) {

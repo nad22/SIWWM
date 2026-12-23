@@ -101,6 +101,8 @@ int main(int argc, char *argv[]) {
             QLocalSocket probe;
             probe.connectToServer(QStringLiteral("siwwm-zaparoo"));
             if (probe.waitForConnected(500)) {
+                qInfo("[Zaparoo] forwarding media path to running SIWWM: %s",
+                      qPrintable(appArgs.at(i + 1)));
                 probe.write(appArgs.at(i + 1).toUtf8());
                 probe.waitForBytesWritten(500);
 
@@ -270,6 +272,8 @@ int main(int argc, char *argv[]) {
     QObject::connect(&vcrHardware, &VcrHardwareController::actionRequested,
                      &mpvController, [&inputManager, &mpvController, &appCore, &vcrHardware](const QString &action) {
                          const QString event = action.trimmed().toUpper();
+                         qInfo("[vcr.input] action=%s servos=%d",
+                             qPrintable(event), vcrHardware.servosAvailable() ? 1 : 0);
                          const auto skipSeconds = [&appCore](const char *key, double fallback) {
                              const double s = appCore.get_setting(QString(), key).toString().toDouble();
                              return s > 0 ? s : fallback;
