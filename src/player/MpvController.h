@@ -51,6 +51,11 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void seekTo(int positionMs);
     Q_INVOKABLE void seekRelative(double seconds);
+    // Spool at baseSpeed film-seconds per second; pressing the same direction again adds stepSpeed.
+    Q_INVOKABLE void shuttle(int direction, double baseSpeed, double stepSpeed);
+    Q_INVOKABLE void stopShuttle();
+    Q_INVOKABLE void showTransport(const QString &text);
+    bool shuttling() const { return m_shuttleDir != 0; }
     Q_INVOKABLE void sendKey(const QString &key);
     Q_INVOKABLE void showOsdSkipPrompt();
     Q_INVOKABLE void clearOsdPrompt();
@@ -133,6 +138,9 @@ private:
     QTimer       *m_watchdogTimer  = nullptr;
     qint64        m_lastIpcEventMs = 0;
     bool          m_paused         = false;  // mirrors mpv's pause property (watchdog exemption)
+    QTimer       *m_shuttleTimer   = nullptr;
+    int           m_shuttleDir     = 0;
+    double        m_shuttleSpeed   = 0;
     QString       m_appRoot;
     QString       m_dataRoot;
     QString       m_socketPath;

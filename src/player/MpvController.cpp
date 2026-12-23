@@ -523,6 +523,50 @@ void MpvController::seekRelative(double seconds) {
     sendCommand({"seek", seconds, "relative"});
 }
 
+void MpvController::showTransport(const QString &text) {
+    sendCommand({"script-message", "240mp-transport", text, "0"});
+}
+
+void MpvController::shuttle(int direction, double baseSpeed, double stepSpeed) {
+    if (m_ipc->state() != QLocalSocket::ConnectedState)
+        return;
+    if (m_shuttleDir == direction) {
+        m_shuttleSpeed += stepSpeed;
+    } else {
+        if (m_shuttleDir == 0)
+            sendCommand({"set_property", "pause", true});
+        m_shuttleDir = direction;
+        m_shuttleSpeed = baseSpeed;
+    }
+    if (!m_shuttleTimer) {
+        m_shuttleTimer = new QTimer(this);
+        m_shuttleTimer->setInterval(200);
+        connect(m_shuttleTimer, &QTimer::timeout, this, [this] {
+            if (m_shuttleDir < 0 && m_position <= 500) {
+                stopShuttle();
+                return;
+            }
+            sendCommand({"seek", m_shuttleDir * m_shuttleSpeed * 0.2, "relative"});
+        });
+        connect(this, &MpvController::playbackEnded, this, [this] {
+            m_shuttleTimer->stop();
+            m_shuttleDir = 0;
+        });
+    }
+    m_shuttleTimer->start();
+    sendCommand({"script-message", "240mp-transport",
+                 QString("%1 %2X").arg(direction > 0 ? "FF" : "REW").arg(qRound(m_shuttleSpeed)), "1"});
+}
+
+void MpvController::stopShuttle() {
+    if (m_shuttleDir == 0)
+        return;
+    m_shuttleTimer->stop();
+    m_shuttleDir = 0;
+    sendCommand({"set_property", "pause", false});
+    sendCommand({"script-message", "240mp-transport", "PLAY", "0"});
+}
+
 void MpvController::sendKey(const QString &key) {
     sendCommand({"keypress", key});
 }

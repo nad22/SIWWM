@@ -131,37 +131,6 @@ FocusScope {
             moduleId: ""
         })
 
-        // FF/RW buttons seek by these many seconds during playback.
-        items.push({
-            type: "list_single",
-            key: "ff_seconds",
-            label: "FF Skip",
-            options: ["5", "10", "15", "30", "60", "120"],
-            value: appSettings["ff_seconds"] || "30",
-            description: "Seconds to jump forward with the FF button",
-            moduleId: ""
-        })
-        items.push({
-            type: "list_single",
-            key: "rw_seconds",
-            label: "RW Skip",
-            options: ["5", "10", "15", "30", "60", "120"],
-            value: appSettings["rw_seconds"] || "10",
-            description: "Seconds to jump back with the RW button",
-            moduleId: ""
-        })
-
-        // Prev/Next buttons seek by this many seconds during playback.
-        items.push({
-            type: "list_single",
-            key: "skip_seconds",
-            label: "Prev/Next Skip",
-            options: ["10", "15", "30", "60", "120", "300"],
-            value: appSettings["skip_seconds"] || "30",
-            description: "Seconds to jump with the PREV and NEXT buttons",
-            moduleId: ""
-        })
-
         // Zaparoo NFC start delay — waits after a card/read event before
         // Zaparoo launches the mapped SIWWM media.
         items.push({

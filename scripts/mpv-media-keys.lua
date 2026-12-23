@@ -134,3 +134,34 @@ mp.add_forced_key_binding("LEFT", "mk-seek-left-10", function() seek_with_menu("
 
 mp.add_forced_key_binding("NEXT", "mk-next", function() seek_with_menu("no-osd add chapter 1") end)
 mp.add_forced_key_binding("PREV", "mk-prev", function() seek_with_menu("no-osd add chapter -1") end)
+
+-- Top-right transport label (FF/REW/PLAY/PAUSE/STOP); sticky labels stay until the next message.
+local transport_overlay = mp.create_osd_overlay("ass-events")
+local transport_timer = nil
+local shuttle_active = false
+
+local function show_transport(text, sticky)
+    shuttle_active = sticky
+    local ww, wh = mp.get_osd_size()
+    if ww == 0 or wh == 0 then return end
+    if transport_timer then transport_timer:kill(); transport_timer = nil end
+    transport_overlay.res_x = ww
+    transport_overlay.res_y = wh
+    transport_overlay.data = string.format(
+        "{\\an9\\pos(%d,%d)\\fnVCR OSD Mono\\fs%d\\1c&HFFFFFF&\\3c&H000000&\\bord2\\shad0}%s",
+        math.floor(ww * 0.96), math.floor(wh * 0.05), math.floor(wh * 0.06), text)
+    transport_overlay:update()
+    if not sticky then
+        transport_timer = mp.add_timeout(2, function() transport_overlay:remove() end)
+    end
+end
+
+mp.register_script_message("240mp-transport", function(text, sticky)
+    show_transport(text, sticky == "1")
+end)
+
+-- Pause is reported by mpv itself, so every pause source is labelled the same way.
+mp.observe_property("pause", "bool", function(_, paused)
+    if shuttle_active or paused == nil then return end
+    show_transport(paused and "PAUSE" or "PLAY", false)
+end)

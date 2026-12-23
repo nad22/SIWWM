@@ -27,6 +27,12 @@ FocusScope {
     ]
 
     property var rows: []
+    readonly property var playbackRows: [
+        { key: "ff_seconds",   label: "FF Speed",      unit: "x",  min: 1, max: 300, step: 1, def: 30 },
+        { key: "rw_seconds",   label: "RW Speed",      unit: "x",  min: 1, max: 300, step: 1, def: 30 },
+        { key: "spool_step",   label: "Spool Step",    unit: "x",  min: 1, max: 60,  step: 1, def: 5 },
+        { key: "skip_seconds", label: "Prev/Next Jump", unit: " s", min: 1, max: 600, step: 1, def: 30 }
+    ]
     property bool capturing: false
     property int captureIndex: -1
 
@@ -53,10 +59,28 @@ FocusScope {
                 value: hasCustom ? ("default + " + inputManager.keyDisplayName(stored)) : "default"
             })
         }
+        for (var p = 0; p < playbackRows.length; p++) {
+            var pr = playbackRows[p]
+            var n = parseFloat(appCore.get_setting("", pr.key))
+            if (isNaN(n) || n <= 0) n = pr.def
+            list.push({ id: pr.key, label: pr.label, key: pr.key, isNumeric: true,
+                        min: pr.min, max: pr.max, step: pr.step, num: n,
+                        value: n + pr.unit })
+        }
         list.push({ id: "reset", label: "Reset to Defaults", isReset: true })
         rows = list
         if (rowList.currentIndex < 0 || rowList.currentIndex >= rows.length)
             rowList.currentIndex = 0
+    }
+
+    function adjust(direction) {
+        var row = rows[rowList.currentIndex]
+        if (!row || !row.isNumeric) return
+        var next = Math.max(row.min, Math.min(row.max, row.num + direction * row.step))
+        appCore.save_setting("", row.key, next)
+        var keep = rowList.currentIndex
+        buildRows()
+        rowList.currentIndex = keep
     }
 
     function startCapture(idx) {
@@ -151,9 +175,11 @@ FocusScope {
             else currentIndex = 0
             rowList.positionViewAtIndex(currentIndex, ListView.Contain)
         }
+        Keys.onLeftPressed: remapRoot.adjust(-1)
+        Keys.onRightPressed: remapRoot.adjust(1)
         Keys.onReturnPressed: {
             var row = remapRoot.rows[currentIndex]
-            if (!row) return
+            if (!row || row.isNumeric) return
             if (row.isReset) remapRoot.resetAll()
             else remapRoot.startCapture(currentIndex)
         }
