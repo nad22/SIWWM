@@ -121,15 +121,28 @@ OWNER_HOME=$(getent passwd "${OWNER_USER}" | cut -d: -f6)
 # Zaparoo is the sole NFC/RFID reader and mapping service. Run the official
 # Linux installer as the SIWWM owner so it creates the user systemd service.
 echo "Installing Zaparoo Core..."
-curl -fsSL -o "${TMP_DIR}/zaparoo-install.sh" "https://zaparoo.org/install.sh" 2>/dev/null || true
-if [ -s "${TMP_DIR}/zaparoo-install.sh" ]; then
-    # The upstream prompt tries to enable/start a systemd user service through
-    # a login session D-Bus. SSH and the SIWWM installer have neither.
-    # Answer no here, then create and enable the unit below without D-Bus.
-    printf 'n\n' | sudo -u "${OWNER_USER}" -H bash "${TMP_DIR}/zaparoo-install.sh"
+ZAPAROO_API=$(curl -fsSL "https://api.github.com/repos/ZaparooProject/zaparoo-core/releases/latest")
+ZAPAROO_TARBALL_URL=$(printf '%s' "${ZAPAROO_API}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["browser_download_url"] for a in d["assets"] if "zaparoo-linux_arm64-" in a["name"] and a["name"].endswith(".tar.gz")))')
+ZAPAROO_TARBALL="${TMP_DIR}/zaparoo-linux-arm64.tar.gz"
+if curl -fsSL -o "${ZAPAROO_TARBALL}" "${ZAPAROO_TARBALL_URL}"; then
+    ZAPAROO_EXTRACT="${TMP_DIR}/zaparoo-core"
+    mkdir -p "${ZAPAROO_EXTRACT}"
+    tar -xzf "${ZAPAROO_TARBALL}" -C "${ZAPAROO_EXTRACT}"
+    ZAPAROO_BINARY=$(find "${ZAPAROO_EXTRACT}" -type f -name zaparoo -perm -111 | head -n 1)
+
+    if [ -n "${ZAPAROO_BINARY}" ]; then
+        sudo -u "${OWNER_USER}" -H mkdir -p "${OWNER_HOME}/.local/bin"
+        sudo install -o "${OWNER_USER}" -g "${OWNER_USER}" -m 0755 \
+            "${ZAPAROO_BINARY}" "${OWNER_HOME}/.local/bin/zaparoo"
+        sudo -u "${OWNER_USER}" -H "${OWNER_HOME}/.local/bin/zaparoo" -install application
+        sudo -u "${OWNER_USER}" -H "${OWNER_HOME}/.local/bin/zaparoo" -install desktop
+        sudo -u "${OWNER_USER}" -H "${OWNER_HOME}/.local/bin/zaparoo" -install service
+        sudo "${OWNER_HOME}/.local/bin/zaparoo" -install hardware
+    else
+        echo "Warning: Zaparoo binary was not found in the downloaded archive."
+    fi
 else
-    echo "Warning: Zaparoo installer download failed; install manually with:"
-    echo "  curl -fsSL https://zaparoo.org/install.sh | bash"
+    echo "Warning: Zaparoo download failed; install manually from https://zaparoo.org/downloads/"
 fi
 
 # Zaparoo uses a systemd user service. SSH/installer sessions have no
@@ -144,9 +157,6 @@ if id -u "${OWNER_USER}" >/dev/null 2>&1 && command -v loginctl >/dev/null 2>&1;
 fi
 ZAPAROO_USER_UNIT="${OWNER_HOME}/.config/systemd/user/zaparoo.service"
 ZAPAROO_BINARY="${OWNER_HOME}/.local/bin/zaparoo"
-if [ -x "${ZAPAROO_BINARY}" ]; then
-    sudo -u "${OWNER_USER}" -H "${ZAPAROO_BINARY}" -install service
-fi
 ZAPAROO_WANTS="$(dirname "${ZAPAROO_USER_UNIT}")/default.target.wants"
 if sudo -u "${OWNER_USER}" -H sh -c 'test -f "$1"' sh "${ZAPAROO_USER_UNIT}"; then
     sudo -u "${OWNER_USER}" -H mkdir -p "${ZAPAROO_WANTS}"
