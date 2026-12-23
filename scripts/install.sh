@@ -52,6 +52,7 @@ sudo apt-get install -y \
     libpcsclite1 \
     bluez \
     i2c-tools \
+    gpiod \
     mpv
 
 # ── Raspberry Pi hardware overlays ────────────────────────────────────────────

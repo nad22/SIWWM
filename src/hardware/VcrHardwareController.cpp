@@ -129,6 +129,22 @@ bool VcrHardwareController::readSysfsValue(const QString &path, QString &value) 
     return true;
 }
 
+bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
+#ifdef Q_OS_LINUX
+    QProcess process;
+    process.start("gpioget", {"gpiochip0", QString::number(bcmPin)});
+    if (!process.waitForStarted(500) || !process.waitForFinished(500))
+        return false;
+    if (process.exitCode() != 0)
+        return false;
+    value = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+    return value == "0" || value == "1";
+#else
+    Q_UNUSED(bcmPin); Q_UNUSED(value);
+    return false;
+#endif
+}
+
 bool VcrHardwareController::writeSysfsValue(const QString &path, const QString &value) const {
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -241,7 +257,10 @@ void VcrHardwareController::initButtons() {
 
         QString value;
         if (readSysfsValue(base + "/value", value)) {
-            const bool pressed = button.activeLow ? (value == "0") : (value == "1");
+            QString gpiodValue;
+            const bool pressed = readGpiodValue(pin, gpiodValue)
+                                     ? gpiodValue == "0"
+                                     : (button.activeLow ? (value == "0") : (value == "1"));
             button.lastRaw = pressed;
             button.stable = pressed;
         }
@@ -263,7 +282,13 @@ void VcrHardwareController::pollHardware() {
         if (!readSysfsValue(base + "/value", value))
             continue;
 
-        const bool pressed = button.activeLow ? (value == "0") : (value == "1");
+        QString gpiodValue;
+        bool pressed = false;
+        if (readGpiodValue(button.pin, gpiodValue)) {
+            pressed = gpiodValue == "0";
+        } else {
+            pressed = button.activeLow ? (value == "0") : (value == "1");
+        }
         if (button.name == "load")
             m_loadSwitchActive = pressed;
         else if (button.name == "load_endstop")

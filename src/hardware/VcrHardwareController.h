@@ -70,6 +70,7 @@ private:
     void initRemote();
 
     bool readSysfsValue(const QString &path, QString &value) const;
+    bool readGpiodValue(int bcmPin, QString &value) const;
     bool writeSysfsValue(const QString &path, const QString &value) const;
     bool exportGpio(int pin);
     int resolveGpioPin(int bcmPin);
