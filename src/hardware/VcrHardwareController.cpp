@@ -486,8 +486,8 @@ void VcrHardwareController::pollHardware() {
         else if (button.name == "load_endstop") {
             m_loadEndstopActive = pressed;
             if (pressed && m_servoSequence == ServoSequence::Load) {
-                qWarning("[vcr.hardware] LOAD endstop raw active; immediate duty=0 stop");
-                setPwmPulse(m_servo1Dir, 0);
+                qWarning("[vcr.hardware] LOAD endstop raw active; immediate calibrated stop pulse");
+                setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
                 m_servoSequence = ServoSequence::None;
             }
         }
@@ -929,11 +929,6 @@ void VcrHardwareController::setPlaybackState(const QString &state,
             static_cast<int>(m_servoSequence), m_loadSwitchActive ? 1 : 0,
             m_loadEndstopActive ? 1 : 0);
     if (!wasPlaying && isPlaying) {
-        if (m_servoSequence != ServoSequence::None) {
-            qWarning("[vcr.hardware] stopping active cassette servo before playback starts");
-            setPwmPulse(m_servo1Dir, 0);
-            m_servoSequence = ServoSequence::None;
-        }
         m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 10000;
         qInfo("[vcr.display] TRACKING indicator active for playback start");
         m_displayClockMode = false;
@@ -1017,6 +1012,9 @@ bool VcrHardwareController::initPwmChannel(const QString &chipDir,
                                            QString &channelDir) {
 #ifdef Q_OS_LINUX
     channelDir = chipDir + QString("/pwm%1").arg(channel);
+    qInfo("[vcr.servo] initialize pid=%lld channel=%s period_ns=%d",
+          static_cast<long long>(QCoreApplication::applicationPid()),
+          qPrintable(channelDir), periodNs);
     preparePwmChannel(QFileInfo(chipDir).fileName(), channel);
     if (!QDir(channelDir).exists()) {
         const bool exportOk = writeSysfsValue(chipDir + "/export", QString::number(channel));
@@ -1078,11 +1076,22 @@ bool VcrHardwareController::preparePwmChannel(const QString &chip, int channel) 
 }
 
 bool VcrHardwareController::setPwmPulse(const QString &channelDir, int pulseUs) {
-    if (channelDir.isEmpty())
+    if (channelDir.isEmpty()) {
+        qWarning("[vcr.servo] pulse rejected: channel unavailable pulse_us=%d", pulseUs);
         return false;
+    }
     const bool ok = writeSysfsValue(channelDir + "/duty_cycle", QString::number(pulseUs * 1000));
-    qInfo("[vcr.servo] pulse channel=%s pulse_us=%d duty_ns=%d result=%d",
-          qPrintable(channelDir), pulseUs, pulseUs * 1000, ok ? 1 : 0);
+    QString duty;
+    QString period;
+    QString enabled;
+    if (!readSysfsValue(channelDir + "/duty_cycle", duty)) duty = "unavailable";
+    if (!readSysfsValue(channelDir + "/period", period)) period = "unavailable";
+    if (!readSysfsValue(channelDir + "/enable", enabled)) enabled = "unavailable";
+    qInfo("[vcr.servo] pid=%lld channel=%s pulse_us=%d duty_ns=%s period_ns=%s enabled=%s result=%d sequence=%d phase=%d load=%d endstop=%d",
+          static_cast<long long>(QCoreApplication::applicationPid()), qPrintable(channelDir),
+          pulseUs, qPrintable(duty), qPrintable(period), qPrintable(enabled), ok ? 1 : 0,
+          static_cast<int>(m_servoSequence), m_servoPhase,
+          m_loadSwitchActive ? 1 : 0, m_loadEndstopActive ? 1 : 0);
     return ok;
 }
 
@@ -1289,7 +1298,7 @@ bool VcrHardwareController::setServoSetting(const QString &key, double value) {
     m_servosConfig["load"] = load;
 
     if (key == "stop_pulse_us" && m_servoSequence == ServoSequence::None)
-        setPwmPulse(m_servo1Dir, 0);
+        setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
     if (key == "closed_angle" && m_servoSequence == ServoSequence::None)
         setPwmPulse(m_servo2Dir, 500 + (m_servo2ClosedAngle * 1900 / 180));
     if (key == "open_angle" && m_servoSequence == ServoSequence::None)
@@ -1300,8 +1309,8 @@ bool VcrHardwareController::setServoSetting(const QString &key, double value) {
 }
 
 void VcrHardwareController::stopAllServoSequences() {
-    setPwmPulse(m_servo1Dir, 0);
-    setPwmPulse(m_servo2Dir, 0);
+    setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
+    setPwmPulse(m_servo2Dir, 500 + (m_servo2ClosedAngle * 1900 / 180));
     m_servoSequence = ServoSequence::None;
     m_servoPhase = 0;
     renderDisplay();
@@ -1311,7 +1320,7 @@ void VcrHardwareController::stopAllServoSequences() {
 bool VcrHardwareController::stopLoad() {
     if (m_servoSequence != ServoSequence::Load)
         return false;
-    setPwmPulse(m_servo1Dir, 0);
+    setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
     m_servoSequence = ServoSequence::None;
     renderDisplay();
     qInfo("[vcr.hardware] LOAD endstop active; servo 1 stopped");
@@ -1324,11 +1333,6 @@ void VcrHardwareController::triggerLoad() {
           m_loadEndstopActive ? 1 : 0, static_cast<int>(m_servoSequence));
     if (!m_servosAvailable)
         return;
-    if (m_playbackState.compare("STOP", Qt::CaseInsensitive) != 0) {
-        qInfo("[vcr.hardware] LOAD ignored while playback is active: state=%s",
-              qPrintable(m_playbackState));
-        return;
-    }
     if (m_loadSwitchConsumed) {
         qInfo("[vcr.hardware] LOAD ignored: activation already handled");
         return;
@@ -1357,13 +1361,12 @@ void VcrHardwareController::triggerLoad() {
 }
 
 void VcrHardwareController::triggerEject() {
+    qInfo("[vcr.servo] EJECT requested servos=%d load=%d endstop=%d sequence=%d playback=%s",
+          m_servosAvailable ? 1 : 0, m_loadSwitchActive ? 1 : 0,
+          m_loadEndstopActive ? 1 : 0, static_cast<int>(m_servoSequence),
+          qPrintable(m_playbackState));
     if (!m_servosAvailable)
         return;
-    if (m_playbackState.compare("STOP", Qt::CaseInsensitive) != 0) {
-        qInfo("[vcr.hardware] EJECT ignored while playback is active: state=%s",
-              qPrintable(m_playbackState));
-        return;
-    }
     if (!m_loadSwitchActive || !m_loadEndstopActive) {
         qInfo("[vcr.hardware] EJECT ignored: LOAD=%d LOAD_STOP=%d",
               m_loadSwitchActive ? 1 : 0, m_loadEndstopActive ? 1 : 0);
@@ -1391,7 +1394,7 @@ void VcrHardwareController::advanceServoSequence() {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_servoSequence == ServoSequence::Load) {
         if (m_loadEndstopActive || now - m_servoStartedMs >= m_servo1LoadMaxRunMs) {
-            setPwmPulse(m_servo1Dir, 0);
+            setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
             m_servoSequence = ServoSequence::None;
             emit actionRequested("LOAD_STOPPED");
             renderDisplay();
@@ -1410,7 +1413,10 @@ void VcrHardwareController::advanceServoSequence() {
         m_servoPhaseMs = now;
     }
     if (m_servoPhase == 2 && (!m_loadSwitchActive || now - m_servoPhaseMs >= m_servo1EjectMaxRunMs)) {
-        setPwmPulse(m_servo1Dir, 0);
+        qInfo("[vcr.servo] EJECT motor stopping load=%d elapsed_ms=%lld limit_ms=%d",
+              m_loadSwitchActive ? 1 : 0,
+              static_cast<long long>(now - m_servoPhaseMs), m_servo1EjectMaxRunMs);
+        setPwmPulse(m_servo1Dir, m_servo1StopPulseUs);
         m_servoPhase = 3;
         m_servoPhaseMs = now;
     }

@@ -226,11 +226,11 @@ int main(int argc, char *argv[]) {
             QObject::connect(socket, &QLocalSocket::readyRead, socket, [&, socket]() {
                 const QString path = QString::fromUtf8(socket->readAll()).trimmed();
                 if (path == "STOP") {
-                    vcrHardware.stopAllServoSequences();
+                    qInfo("[vcr.servo] NFC stop handoff: servo state unchanged");
                     mpvController.stop();
                     appCore.emitZaparooMediaRequested(QStringLiteral("STOP"));
                 } else if (!path.isEmpty()) {
-                    vcrHardware.stopAllServoSequences();
+                    qInfo("[vcr.servo] NFC play handoff: servo state unchanged");
                     appCore.emitZaparooMediaRequested(path);
                 }
             });
