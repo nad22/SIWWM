@@ -214,9 +214,18 @@ bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
 
 bool VcrHardwareController::writeSysfsValue(const QString &path, const QString &value) const {
     QFile file(path);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    if (!file.open(QIODevice::WriteOnly)) {
+        qWarning("[vcr.hardware] sysfs open failed path=%s error=%s",
+                 qPrintable(path), qPrintable(file.errorString()));
         return false;
-    return file.write(value.toLatin1()) >= 0;
+    }
+    const QByteArray bytes = value.toLatin1();
+    if (file.write(bytes) != bytes.size()) {
+        qWarning("[vcr.hardware] sysfs write failed path=%s error=%s",
+                 qPrintable(path), qPrintable(file.errorString()));
+        return false;
+    }
+    return true;
 }
 
 int VcrHardwareController::resolveGpioPin(int bcmPin) const {
@@ -740,10 +749,12 @@ void VcrHardwareController::renderDisplay() {
     drawRect(1, 33, 126, 1);
     drawRect(1, 42, 126, 1);
 
-    const QString timecode = QString("%1:%2:%3")
-        .arg(m_positionSeconds / 3600 % 24, 2, 10, QLatin1Char('0'))
-        .arg(m_positionSeconds / 60 % 60, 2, 10, QLatin1Char('0'))
-        .arg(m_positionSeconds % 60, 2, 10, QLatin1Char('0'));
+    const QString timecode = m_displayClockMode
+        ? QDateTime::currentDateTime().toString("HH:mm:ss")
+        : QString("%1:%2:%3")
+              .arg(m_positionSeconds / 3600 % 24, 2, 10, QLatin1Char('0'))
+              .arg(m_positionSeconds / 60 % 60, 2, 10, QLatin1Char('0'))
+              .arg(m_positionSeconds % 60, 2, 10, QLatin1Char('0'));
 
     if (timecode.size() == 8) {
         const QString digits = QStringList{
@@ -827,6 +838,12 @@ void VcrHardwareController::setPlaybackState(const QString &state,
     renderDisplay();
 }
 
+void VcrHardwareController::toggleDisplayClock() {
+    m_displayClockMode = !m_displayClockMode;
+    qInfo("[vcr.display] clock mode=%s", m_displayClockMode ? "on" : "off");
+    renderDisplay();
+}
+
 void VcrHardwareController::applyDisplayBrightness(int value) {
     if (!m_displayAvailable)
         return;
@@ -838,6 +855,8 @@ void VcrHardwareController::updateDisplayMaintenance() {
     if (!m_displayAvailable)
         return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_displayClockMode)
+        renderDisplay();
     if (m_displayDimTimeoutMin > 0 && !m_displayDimmed &&
         now - m_lastDisplayActivityMs >= qint64(m_displayDimTimeoutMin) * 60000) {
         m_displayDimmed = true;
@@ -1033,14 +1052,17 @@ bool VcrHardwareController::setDisplaySetting(const QString &key, double value) 
     } else if (key == "dim_timeout_min") {
         m_displayDimTimeoutMin = qBound(0, qRound(value), 120);
         m_displayConfig["dim_timeout_min"] = m_displayDimTimeoutMin;
-        m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();
-        m_displayDimmed = false;
-        applyDisplayBrightness(m_displayBrightness);
+        if (m_displayDimTimeoutMin == 0) {
+            m_displayDimmed = false;
+            applyDisplayBrightness(m_displayBrightness);
+        } else {
+            updateDisplayMaintenance();
+        }
     } else if (key == "pixel_shift_px") {
         m_displayPixelShiftPx = qBound(0, qRound(value), 4);
         m_displayConfig["pixel_shift_px"] = m_displayPixelShiftPx;
-        m_displayPixelShiftOffset = 0;
-        m_displayPixelShiftStep = 0;
+        m_displayPixelShiftStep = 1;
+        m_displayPixelShiftOffset = m_displayPixelShiftPx;
         m_nextPixelShiftMs = QDateTime::currentMSecsSinceEpoch() + 60000;
         renderDisplay();
     } else {

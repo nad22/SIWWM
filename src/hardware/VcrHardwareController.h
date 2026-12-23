@@ -47,6 +47,7 @@ public:
                                       int positionSeconds,
                                       int durationSeconds,
                                       const QString &title);
+    Q_INVOKABLE void toggleDisplayClock();
     Q_INVOKABLE void stopAllServoSequences();
     Q_INVOKABLE void triggerLoad();
     Q_INVOKABLE bool stopLoad();
@@ -133,6 +134,7 @@ private:
     int m_displayPixelShiftOffset = 0;
     int m_displayPixelShiftStep = 0;
     bool m_displayDimmed = false;
+    bool m_displayClockMode = false;
     qint64 m_lastDisplayActivityMs = 0;
     qint64 m_trackingUntilMs = 0;
     qint64 m_nextPixelShiftMs = 0;

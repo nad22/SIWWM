@@ -299,7 +299,7 @@ int main(int argc, char *argv[]) {
                          } else if (event == "RESET") {
                              mpvController.stop();
                          } else if (event == "TIME_TOGGLE") {
-                             // OLED clock/time mode is handled locally by the hardware controller.
+                             vcrHardware.toggleDisplayClock();
                          } else {
                              inputManager.triggerAction(event);
                          }
