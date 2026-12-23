@@ -138,6 +138,8 @@ private:
     int m_displayPixelShiftStep = 0;
     bool m_displayDimmed = false;
     bool m_displayClockMode = true;
+    qint64 m_cassetteStatusUntilMs = 0;
+    QString m_cassetteStatus;
     qint64 m_lastDisplayActivityMs = 0;
     qint64 m_trackingUntilMs = 0;
     qint64 m_nextPixelShiftMs = 0;

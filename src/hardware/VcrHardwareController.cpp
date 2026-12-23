@@ -865,6 +865,8 @@ void VcrHardwareController::renderDisplay() {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_trackingUntilMs > now)
         drawText(1, 0, "TRACKING");
+    if (m_cassetteStatusUntilMs > now)
+        drawText(98, 0, m_cassetteStatus);
     const QString playbackLabel = m_playbackState.compare("STOP", Qt::CaseInsensitive) == 0
         ? QStringLiteral("STOP")
         : (m_playbackState.contains("PAUSE", Qt::CaseInsensitive)
@@ -998,11 +1000,13 @@ bool VcrHardwareController::initPwmChannel(const QString &chipDir,
                                            QString &channelDir) {
 #ifdef Q_OS_LINUX
     channelDir = chipDir + QString("/pwm%1").arg(channel);
-    if (!QDir(channelDir).exists())
-        writeSysfsValue(chipDir + "/export", QString::number(channel));
+    if (!QDir(channelDir).exists()) {
+        const bool exportOk = writeSysfsValue(chipDir + "/export", QString::number(channel));
+        qInfo("[vcr.hardware] PWM export channel=%d result=%d", channel, exportOk ? 1 : 0);
+    }
 
-    for (int i = 0; i < 50 && !QDir(channelDir).exists(); ++i)
-        QCoreApplication::processEvents();
+    for (int i = 0; i < 200 && !QDir(channelDir).exists(); ++i)
+        QThread::msleep(10);
     if (!QDir(channelDir).exists())
         return false;
 
@@ -1291,6 +1295,8 @@ void VcrHardwareController::triggerLoad() {
 
     m_loadSwitchConsumed = true;
     m_servoSequence = ServoSequence::Load;
+    m_cassetteStatus = "LOAD";
+    m_cassetteStatusUntilMs = QDateTime::currentMSecsSinceEpoch() + 3000;
     m_servoStartedMs = QDateTime::currentMSecsSinceEpoch();
     m_servoPhase = 0;
     setPwmPulse(m_servo1Dir, m_servo1LoadPulseUs);
@@ -1311,6 +1317,8 @@ void VcrHardwareController::triggerEject() {
     }
 
     m_servoSequence = ServoSequence::Eject;
+    m_cassetteStatus = "EJECT";
+    m_cassetteStatusUntilMs = QDateTime::currentMSecsSinceEpoch() + 3000;
     m_servoStartedMs = QDateTime::currentMSecsSinceEpoch();
     m_servoPhaseMs = m_servoStartedMs;
     m_servoPhase = 0;
