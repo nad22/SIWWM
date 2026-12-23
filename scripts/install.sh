@@ -176,8 +176,13 @@ if [ ! -f "${ZAPAROO_CONFIG}" ]; then
 [launchers]
 before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"
 
+[readers.scan]
+mode = "hold"
+exit_delay = 0.0
+on_remove = "**execute:/usr/local/libexec/siwwm-zaparoo-remove"
+
 [zapscript]
-allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]
+allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay", "/usr/local/libexec/siwwm-zaparoo-remove"]
 ZAPAROO_CONFIG
 else
     sudo -u "${OWNER_USER}" -H python3 - "${ZAPAROO_CONFIG}" << 'PY'
@@ -190,8 +195,8 @@ with open(path, "r", encoding="utf-8") as f:
 
 for section, key_line in (
     ("launchers", 'before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"'),
-    ("readers", 'scan_mode = "hold"'),
-    ("zapscript", 'allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]'),
+    ("readers.scan", 'mode = "hold"\nexit_delay = 0.0\non_remove = "**execute:/usr/local/libexec/siwwm-zaparoo-remove"'),
+    ("zapscript", 'allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay", "/usr/local/libexec/siwwm-zaparoo-remove"]'),
 ):
     header = "[" + section + "]"
     key = key_line.split("=", 1)[0].strip()
@@ -224,11 +229,13 @@ else:
         minimal = '''[launchers]
 before_media_start = "**execute:/usr/local/libexec/siwwm-zaparoo-delay"
 
-[readers]
-scan_mode = "hold"
+[readers.scan]
+mode = "hold"
+exit_delay = 0.0
+on_remove = "**execute:/usr/local/libexec/siwwm-zaparoo-remove"
 
 [zapscript]
-allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay"]
+allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay", "/usr/local/libexec/siwwm-zaparoo-remove"]
 '''
         with open(path, "w", encoding="utf-8") as f:
             f.write(minimal)
@@ -248,6 +255,13 @@ mkdir -p "${DATA_ROOT}"
 touch "${DATA_ROOT}/zaparoo_handoff"
 ZAPAROO_DELAY_SCRIPT
 sudo chmod 0755 /usr/local/libexec/siwwm-zaparoo-delay
+
+sudo tee /usr/local/libexec/siwwm-zaparoo-remove > /dev/null << 'ZAPAROO_REMOVE_SCRIPT'
+#!/usr/bin/env bash
+set -e
+exec /usr/local/bin/siwwm --stop-media
+ZAPAROO_REMOVE_SCRIPT
+sudo chmod 0755 /usr/local/libexec/siwwm-zaparoo-remove
 
 ZAPAROO_LAUNCHERS="${OWNER_HOME}/.local/share/zaparoo/launchers"
 sudo -u "${OWNER_USER}" -H mkdir -p "${ZAPAROO_LAUNCHERS}"

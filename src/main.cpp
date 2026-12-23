@@ -79,7 +79,23 @@ int main(int argc, char *argv[]) {
     app.setApplicationName("SIWWM");
     app.setApplicationVersion(QStringLiteral(APP_VERSION));
 
+    std::signal(SIGTERM, mp240HandleTerm);
+    std::signal(SIGINT,  mp240HandleTerm);
+    std::signal(SIGHUP,  mp240HandleTerm);
+
     const QStringList appArgs = app.arguments();
+
+    if (appArgs.contains(QStringLiteral("--stop-media"))) {
+        QLocalSocket probe;
+        probe.connectToServer(QStringLiteral("siwwm-zaparoo"));
+        if (probe.waitForConnected(500)) {
+            probe.write("STOP");
+            probe.waitForBytesWritten(500);
+            probe.disconnectFromServer();
+        }
+        return 0;
+    }
+
     for (int i = 0; i + 1 < appArgs.size(); ++i) {
         if (appArgs.at(i) == QStringLiteral("--play-media")) {
             QLocalSocket probe;
@@ -87,8 +103,18 @@ int main(int argc, char *argv[]) {
             if (probe.waitForConnected(500)) {
                 probe.write(appArgs.at(i + 1).toUtf8());
                 probe.waitForBytesWritten(500);
-                probe.disconnectFromServer();
-                return 0;
+
+                QTimer termPoll;
+                termPoll.setInterval(100);
+                QObject::connect(&termPoll, &QTimer::timeout, [&]() {
+                    if (g_termRequested) {
+                        probe.write("STOP");
+                        probe.waitForBytesWritten(500);
+                        app.quit();
+                    }
+                });
+                termPoll.start();
+                return app.exec();
             }
             break;
         }
@@ -196,7 +222,10 @@ int main(int argc, char *argv[]) {
             QLocalSocket *socket = zaparooServer.nextPendingConnection();
             QObject::connect(socket, &QLocalSocket::readyRead, socket, [&, socket]() {
                 const QString path = QString::fromUtf8(socket->readAll()).trimmed();
-                if (!path.isEmpty()) {
+                if (path == "STOP") {
+                    vcrHardware.stopAllServoSequences();
+                    mpvController.stop();
+                } else if (!path.isEmpty()) {
                     vcrHardware.stopAllServoSequences();
                     appCore.emitZaparooMediaRequested(path);
                 }

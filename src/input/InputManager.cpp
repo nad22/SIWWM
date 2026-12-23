@@ -624,12 +624,12 @@ void InputManager::triggerAction(const QString &name) {
     const QString action = name.trimmed().toUpper();
     bool ok = false;
 
-    if (action == "SEEK:+10" || action == "+10" || action == "+10S" || action == "FORWARD_10") {
+    if (action == "SEEK:+10" || action == "+10" || action == "+10S" || action == "FORWARD_10" || action == "10_PLUS") {
         emit mpvKeyRequested("RIGHT");
-    } else if (action == "SEEK:-10" || action == "-10" || action == "-10S" || action == "REWIND_10") {
+    } else if (action == "SEEK:-10" || action == "-10" || action == "-10S" || action == "REWIND_10" || action == "10_MINUS") {
         emit mpvKeyRequested("LEFT");
     } else if (action == "PLAY" || action == "PLAY_PAUSE" || action == "PAUSE" || action == "PLAYPAUSE") {
-        pressAction(Action::PlayPause);
+        emit mpvKeyRequested("PLAYPAUSE");
     } else if (action == "UP") {
         pressAction(Action::Up);
     } else if (action == "DOWN") {
