@@ -267,7 +267,7 @@ int main(int argc, char *argv[]) {
                      });
 
     QObject::connect(&vcrHardware, &VcrHardwareController::actionRequested,
-                     &mpvController, [&inputManager, &mpvController, &appCore](const QString &action) {
+                     &mpvController, [&inputManager, &mpvController, &appCore, &vcrHardware](const QString &action) {
                          const QString event = action.trimmed().toUpper();
                          const auto skipSeconds = [&appCore](const char *key, double fallback) {
                              const double s = appCore.get_setting(QString(), key).toString().toDouble();

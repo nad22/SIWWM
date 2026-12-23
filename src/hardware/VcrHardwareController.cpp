@@ -822,8 +822,12 @@ void VcrHardwareController::setPlaybackState(const QString &state,
                                              const QString &title) {
     const bool wasPlaying = m_playbackState.contains("PLAY", Qt::CaseInsensitive);
     const bool isPlaying = state.contains("PLAY", Qt::CaseInsensitive);
-    if (!wasPlaying && isPlaying)
+    if (!wasPlaying && isPlaying) {
         m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 3000;
+        m_displayClockMode = false;
+    } else if (state.compare("STOP", Qt::CaseInsensitive) == 0) {
+        m_displayClockMode = true;
+    }
     if (m_playbackState.compare(state, Qt::CaseInsensitive) != 0) {
         m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();
         if (m_displayDimmed) {
