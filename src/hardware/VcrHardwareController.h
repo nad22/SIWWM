@@ -57,6 +57,7 @@ public:
     Q_INVOKABLE void setTapeLoaded(const QString &name);
     Q_INVOKABLE void clearTapeLoaded();
     void setShuttleDirection(int direction);
+    void setPlaybackPaused(bool paused);
     Q_INVOKABLE void toggleDisplayClock();
     Q_INVOKABLE void stopAllServoSequences();
     Q_INVOKABLE void triggerLoad();
@@ -155,6 +156,7 @@ private:
     qint64 m_cassetteStatusUntilMs = 0;
     QString m_cassetteStatus;
     bool m_tapeLoaded = false;
+    bool m_playbackPaused = false;
     int m_shuttleDirection = 0;
     QString m_tapeLoadedName;
     qint64 m_lastDisplayActivityMs = 0;

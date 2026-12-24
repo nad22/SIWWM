@@ -704,7 +704,11 @@ void MpvController::onIpcReadyRead() {
         const QJsonValue  data = obj["data"];
         if (data.isNull() || data.isUndefined()) continue; // property unavailable during shutdown
         if (name == "pause") {
-            m_paused = data.toBool();
+            const bool paused = data.toBool();
+            if (m_paused != paused) {
+                m_paused = paused;
+                emit pausedChanged(paused);
+            }
             continue;
         }
         const double val = data.toDouble();

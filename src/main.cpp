@@ -263,6 +263,8 @@ int main(int argc, char *argv[]) {
 
     QObject::connect(&mpvController, &MpvController::shuttleChanged,
                      &vcrHardware, &VcrHardwareController::setShuttleDirection);
+    QObject::connect(&mpvController, &MpvController::pausedChanged,
+                     &vcrHardware, &VcrHardwareController::setPlaybackPaused);
 
     QObject::connect(&mpvController, &MpvController::positionChanged,
                      &vcrHardware, [&vcrHardware, &mpvController](int position) {

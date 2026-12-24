@@ -104,6 +104,7 @@ signals:
     void audioCycleRequested();
     void tapeLoadedChanged(const QString &url, const QString &name);
     void shuttleChanged(int direction);
+    void pausedChanged(bool paused);
 
 private slots:
     void onProcessFinished();

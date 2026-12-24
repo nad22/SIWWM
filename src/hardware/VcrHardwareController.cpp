@@ -1087,6 +1087,9 @@ void VcrHardwareController::renderDisplay() {
         } else if (m_shuttleDirection > 0) {
             pointRight(112);
             pointRight(117);
+        } else if (m_playbackPaused) {
+            drawFillRect(107, y + 1, 2, 7);
+            drawFillRect(111, y + 1, 2, 7);
         } else {
             pointRight(101);
         }
@@ -1131,6 +1134,7 @@ void VcrHardwareController::setPlaybackState(const QString &state,
     }
     m_playbackState = state;
     if (state.compare("STOP", Qt::CaseInsensitive) == 0) {
+        m_playbackPaused = false;
         m_vuLeft = 0.0;
         m_vuRight = 0.0;
         m_peakLeft = 0.0;
@@ -1164,6 +1168,11 @@ void VcrHardwareController::clearTapeLoaded() {
 
 void VcrHardwareController::setShuttleDirection(int direction) {
     m_shuttleDirection = direction;
+    renderDisplay();
+}
+
+void VcrHardwareController::setPlaybackPaused(bool paused) {
+    m_playbackPaused = paused;
     renderDisplay();
 }
 
