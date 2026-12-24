@@ -956,6 +956,9 @@ void VcrHardwareController::drawCassette(int x, int y) {
 
     drawCircle(leftCx, cy, radius);
     drawCircle(rightCx, cy, radius);
+    drawFillRect(rightCx, cy - 2, 1, 5);
+    drawFillRect(rightCx - 1, cy - 1, 3, 3);
+    drawFillRect(rightCx - 2, cy, 5, 1);
     drawFillRect(leftCx, cy - radius, rightCx - leftCx + 1, 1);
 }
 
@@ -1051,7 +1054,7 @@ void VcrHardwareController::renderDisplay() {
 
     double targetLeft = 0.0;
     double targetRight = 0.0;
-    if (m_playbackState.toUpper().contains("PLAY") && m_durationSeconds > 0) {
+    if (m_playbackState.toUpper().contains("PLAY") && !m_playbackPaused && m_durationSeconds > 0) {
         const double phase = (m_displayTick % 80) / 80.0;
         targetLeft = 0.42 + 0.38 * (0.5 + 0.5 * std::sin(phase * 2.0 * M_PI));
         targetRight = 0.36 + 0.42 * (0.5 + 0.5 * std::sin(phase * 2.0 * M_PI + 1.2));
@@ -1060,8 +1063,17 @@ void VcrHardwareController::renderDisplay() {
         targetRight = 0.25;
     }
 
-    m_vuLeft += (targetLeft - m_vuLeft) * 0.35;
-    m_vuRight += (targetRight - m_vuRight) * 0.35;
+    if (m_playbackPaused) {
+        m_vuLeft = 0.0;
+        m_vuRight = 0.0;
+        m_peakLeft = 0.0;
+        m_peakRight = 0.0;
+        m_peakHoldLeft = 0;
+        m_peakHoldRight = 0;
+    } else {
+        m_vuLeft += (targetLeft - m_vuLeft) * 0.35;
+        m_vuRight += (targetRight - m_vuRight) * 0.35;
+    }
 
     drawText(8, 50, "L");
     drawText(8, 57, "R");
@@ -1173,6 +1185,14 @@ void VcrHardwareController::setShuttleDirection(int direction) {
 
 void VcrHardwareController::setPlaybackPaused(bool paused) {
     m_playbackPaused = paused;
+    if (paused) {
+        m_vuLeft = 0.0;
+        m_vuRight = 0.0;
+        m_peakLeft = 0.0;
+        m_peakRight = 0.0;
+        m_peakHoldLeft = 0;
+        m_peakHoldRight = 0;
+    }
     renderDisplay();
 }
 
