@@ -619,9 +619,11 @@ void MpvController::shuttle(int direction, double baseSpeed, double stepSpeed) {
         connect(this, &MpvController::playbackEnded, this, [this] {
             m_shuttleTimer->stop();
             m_shuttleDir = 0;
+            emit shuttleChanged(0);
         });
     }
     m_shuttleTimer->start();
+    emit shuttleChanged(m_shuttleDir);
     sendCommand({"script-message", "240mp-transport",
                  QString("%1 %2X").arg(direction > 0 ? "FF" : "REW").arg(qRound(m_shuttleSpeed)), "1"});
 }
@@ -631,6 +633,7 @@ void MpvController::stopShuttle() {
         return;
     m_shuttleTimer->stop();
     m_shuttleDir = 0;
+    emit shuttleChanged(0);
     sendCommand({"set_property", "pause", false});
     sendCommand({"script-message", "240mp-transport", "PLAY", "0"});
 }

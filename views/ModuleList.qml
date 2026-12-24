@@ -43,17 +43,26 @@ FocusScope {
         anchors.top: menuList.top
         anchors.topMargin: root.sh * 0.1666666
         width: root.sw * 0.75
-        height: root.sh * 0.0583333
+        height: root.sh * 0.1166666
         clip: true
 
         Text {
-            id: tapeNameText
-            text: vcrHardware && vcrHardware.tapeLoaded
-                  ? "TAPE LOADED " + vcrHardware.tapeLoadedName
-                  : ""
+            text: "Tape Loaded:"
             color: root.primaryColor
             font.family: root.globalFont
-            anchors.verticalCenter: parent.verticalCenter
+            height: root.sh * 0.0583333
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: root.sh * 0.05
+        }
+
+        Text {
+            id: tapeNameText
+            text: vcrHardware && vcrHardware.tapeLoaded ? vcrHardware.tapeLoadedName : ""
+            color: root.primaryColor
+            font.family: root.globalFont
+            anchors.bottom: parent.bottom
+            height: root.sh * 0.0583333
+            verticalAlignment: Text.AlignVCenter
             font.pixelSize: root.sh * 0.05
             onTextChanged: {
                 x = 0

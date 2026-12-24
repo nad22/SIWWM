@@ -1069,6 +1069,30 @@ void VcrHardwareController::renderDisplay() {
     drawMeter(14, 51, m_vuLeft, m_peakLeft, m_peakHoldLeft);
     drawMeter(14, 58, m_vuRight, m_peakRight, m_peakHoldRight);
 
+    // VFD style: RW, STOP, PLAY, FF keep fixed slots; only the active one is lit.
+    if (m_tapeLoaded) {
+        constexpr int y = 52;
+        const auto pointRight = [this](int x) {
+            for (int c = 0; c < 5; ++c)
+                drawFillRect(x + c, y + c, 1, 9 - 2 * c);
+        };
+        const auto pointLeft = [this](int x) {
+            for (int c = 0; c < 5; ++c)
+                drawFillRect(x + c, y + 4 - c, 1, 1 + 2 * c);
+        };
+        if (m_playbackState == "STOP") {
+            drawFillRect(87, y + 1, 8, 7);
+        } else if (m_shuttleDirection < 0) {
+            pointLeft(73);
+            pointLeft(78);
+        } else if (m_shuttleDirection > 0) {
+            pointRight(112);
+            pointRight(117);
+        } else {
+            pointRight(101);
+        }
+    }
+
     ++m_displayTick;
     flushDisplay();
 }
@@ -1136,6 +1160,11 @@ void VcrHardwareController::clearTapeLoaded() {
     m_tapeLoaded = false;
     m_tapeLoadedName.clear();
     emit stateChanged();
+    renderDisplay();
+}
+
+void VcrHardwareController::setShuttleDirection(int direction) {
+    m_shuttleDirection = direction;
     renderDisplay();
 }
 

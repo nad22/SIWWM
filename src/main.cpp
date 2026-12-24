@@ -261,6 +261,9 @@ int main(int argc, char *argv[]) {
                          vcrHardware.setTapeLoaded(name);
                      });
 
+    QObject::connect(&mpvController, &MpvController::shuttleChanged,
+                     &vcrHardware, &VcrHardwareController::setShuttleDirection);
+
     QObject::connect(&mpvController, &MpvController::positionChanged,
                      &vcrHardware, [&vcrHardware, &mpvController](int position) {
                          vcrHardware.setPlaybackState("PLAY", position / 1000,

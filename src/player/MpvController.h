@@ -103,6 +103,7 @@ signals:
     // module owns the change.
     void audioCycleRequested();
     void tapeLoadedChanged(const QString &url, const QString &name);
+    void shuttleChanged(int direction);
 
 private slots:
     void onProcessFinished();
