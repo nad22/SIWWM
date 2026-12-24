@@ -165,6 +165,7 @@ private:
     int           m_playlistPos  = -1;
     bool          m_headlessMode = false;
     bool          m_tvMode = false;
+    bool          m_tvRandomStartApplied = false;
     int           m_displayIndex = 0;   // see setTargetDisplay()
     QString       m_displayScreenName;
     int           m_previousVt   = -1;

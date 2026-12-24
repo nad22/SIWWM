@@ -14,6 +14,7 @@
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QDateTime>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QDebug>
 #include <cmath>
@@ -117,6 +118,7 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
                                  const QStringList &extraUrls,
                                  const QStringList &titles) {
     m_tvMode = oscMode == QStringLiteral("tv");
+    m_tvRandomStartApplied = false;
     m_tapeLaunch = TapeLaunch{
         url, audioTrack, subTrack, subFiles, subLangs, loop, playlistStart,
         transcodeOffsetSec, plexToken, muteAudio, oscMode, shuffle, subTitles,
@@ -148,6 +150,8 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
         if (mediaSuffixes.contains(suffix))
             tapeName = QFileInfo(tapeName).completeBaseName();
     }
+    if (m_tvMode)
+        tapeName = QStringLiteral("TV - ORF 1");
     emit tapeLoadedChanged(url, tapeName);
 
     if (m_process) {
@@ -718,6 +722,14 @@ void MpvController::onIpcReadyRead() {
         } else if (name == "duration") {
             m_duration = int(val * 1000.0);
             emit durationChanged(m_duration);
+            if (m_tvMode && !m_tvRandomStartApplied && m_duration > 5 * 60 * 1000) {
+                m_tvRandomStartApplied = true;
+                const double latestStartMs = m_duration - 60000.0;
+                const int randomStartMs = qRound(QRandomGenerator::global()->generateDouble() * latestStartMs);
+                qInfo("[MpvController] TV random start duration_ms=%d position_ms=%d",
+                      m_duration, randomStartMs);
+                seekTo(randomStartMs);
+            }
         } else if (name == "playlist-pos") {
             m_playlistPos = int(val);
             emit playlistPosChanged(m_playlistPos);
