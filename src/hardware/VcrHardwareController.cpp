@@ -992,8 +992,8 @@ void VcrHardwareController::renderDisplay() {
         return;
     clearDisplayBuffer();
 
-    drawRect(1, 33, 126, 1);
-    drawRect(1, 42, 126, 1);
+    drawRect(1, 36, 126, 1);
+    drawRect(1, 45, 126, 1);
 
     const QString timecode = m_displayClockMode
         ? QDateTime::currentDateTime().toString(m_clockShowSeconds ? "HH:mm:ss" : "HH:mm")
@@ -1004,16 +1004,20 @@ void VcrHardwareController::renderDisplay() {
 
     const bool colonVisible = !m_displayClockMode || !m_clockColonBlink ||
                               ((QDateTime::currentMSecsSinceEpoch() / 1000) % 2 == 0);
-    if (timecode.size() == 8 || timecode.size() == 5) {
-        int x = 8;
-        for (int i = 0; i < timecode.size(); ++i) {
-            if (timecode.at(i).isDigit()) {
-                drawDigit7(x, 7, timecode.at(i));
-                x += 13;
-            } else if (timecode.at(i) == ':' && colonVisible) {
-                drawColon(x + 1, 7);
-                x += 5;
-            }
+
+    const int digitSlots[] = {8, 21, 39, 52, 70, 83};
+    const int colonSlots[] = {34, 65};
+    int digitIndex = 0;
+    int colonIndex = 0;
+    for (int i = 0; i < timecode.size(); ++i) {
+        if (timecode.at(i).isDigit()) {
+            if (digitIndex < 6)
+                drawDigit7(digitSlots[digitIndex], 10, timecode.at(i));
+            ++digitIndex;
+        } else if (timecode.at(i) == ':') {
+            if (colonIndex < 2 && colonVisible)
+                drawColon(colonSlots[colonIndex], 10);
+            ++colonIndex;
         }
     }
 
@@ -1024,6 +1028,13 @@ void VcrHardwareController::renderDisplay() {
         m_cassetteStatus.compare("EJECT", Qt::CaseInsensitive) != 0)
         drawText(128 - m_cassetteStatus.size() * 4, 0, m_cassetteStatus);
 
+    // Shares the top row with TRACKING/LOAD; x keeps a margin for the pixel shift.
+    if (m_displayClockMode && m_trackingUntilMs <= now && m_cassetteStatusUntilMs <= now) {
+        static const char *const weekdays[] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
+        const int day = QDate::currentDate().dayOfWeek() - 1;
+        drawText(4 + day * 18, 1, weekdays[day]);
+    }
+
     QString status;
     if (m_servoSequence == ServoSequence::Load)
         status = "LOAD";
@@ -1031,13 +1042,13 @@ void VcrHardwareController::renderDisplay() {
         status = m_tapeLoadedName.isEmpty() ? "NO TAPE LOADED" : m_tapeLoadedName;
     status = status.left(14).toUpper();
     const int statusWidth = status.size() * 4;
-    drawText((128 - statusWidth) / 2, 36, status);
+    drawText((128 - statusWidth) / 2, 39, status);
 
     if (m_tapeLoaded || m_loadSwitchActive || m_loadEndstopActive || m_playbackState != "STOP")
-        drawCassette(100, 8);
+        drawCassette(100, 11);
 
     if (m_displayClockMode)
-        drawText(104, 24, "TIME");
+        drawText(104, 27, "TIME");
 
     double targetLeft = 0.0;
     double targetRight = 0.0;
@@ -1053,10 +1064,10 @@ void VcrHardwareController::renderDisplay() {
     m_vuLeft += (targetLeft - m_vuLeft) * 0.35;
     m_vuRight += (targetRight - m_vuRight) * 0.35;
 
-    drawText(8, 47, "L");
-    drawText(8, 54, "R");
-    drawMeter(14, 48, m_vuLeft, m_peakLeft, m_peakHoldLeft);
-    drawMeter(14, 55, m_vuRight, m_peakRight, m_peakHoldRight);
+    drawText(8, 50, "L");
+    drawText(8, 57, "R");
+    drawMeter(14, 51, m_vuLeft, m_peakLeft, m_peakHoldLeft);
+    drawMeter(14, 58, m_vuRight, m_peakRight, m_peakHoldRight);
 
     ++m_displayTick;
     flushDisplay();
@@ -1105,6 +1116,9 @@ void VcrHardwareController::setPlaybackState(const QString &state,
         m_peakHoldRight = 0;
     }
     m_positionSeconds = std::max(0, positionSeconds);
+    // mpv reports its last position after EJECT; an ejected tape stays at zero.
+    if (!m_tapeLoaded && state.compare("STOP", Qt::CaseInsensitive) == 0)
+        m_positionSeconds = 0;
     m_durationSeconds = std::max(0, durationSeconds);
     if (!title.isEmpty())
         m_title = title;
@@ -1587,6 +1601,8 @@ void VcrHardwareController::triggerEject() {
           m_loadEndstopActive ? 1 : 0, static_cast<int>(m_servoSequence),
           qPrintable(m_playbackState));
     clearTapeLoaded();
+    m_positionSeconds = 0;
+    m_displayClockMode = true;
     if (!m_servosAvailable) {
         emit actionRequested("EJECT_COMPLETE");
         return;

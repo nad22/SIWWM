@@ -35,6 +35,49 @@ FocusScope {
         anchors.topMargin: root.sh * 0.125 //60
         anchors.leftMargin: root.sw * 0.125 //80
     }
+    Item {
+        id: tapeNameField
+        visible: vcrHardware ? vcrHardware.tapeLoaded : false
+        anchors.left: parent.left
+        anchors.leftMargin: root.sw * 0.125
+        anchors.top: menuList.top
+        anchors.topMargin: root.sh * 0.1666666
+        width: root.sw * 0.75
+        height: root.sh * 0.0583333
+        clip: true
+
+        Text {
+            id: tapeNameText
+            text: vcrHardware && vcrHardware.tapeLoaded
+                  ? "TAPE LOADED " + vcrHardware.tapeLoadedName
+                  : ""
+            color: root.primaryColor
+            font.family: root.globalFont
+            anchors.verticalCenter: parent.verticalCenter
+            font.pixelSize: root.sh * 0.05
+            onTextChanged: {
+                x = 0
+                if (tapeMarquee.running) tapeMarquee.restart()
+            }
+        }
+
+        SequentialAnimation {
+            id: tapeMarquee
+            running: tapeNameText.implicitWidth > tapeNameField.width
+            loops: Animation.Infinite
+            onRunningChanged: if (!running) tapeNameText.x = 0
+            PauseAnimation { duration: 1500 }
+            NumberAnimation {
+                target: tapeNameText
+                property: "x"
+                to: tapeNameField.width - tapeNameText.implicitWidth
+                duration: Math.max(300, (tapeNameText.implicitWidth - tapeNameField.width) * 20)
+            }
+            PauseAnimation { duration: 2000 }
+            PropertyAction { target: tapeNameText; property: "x"; value: 0 }
+        }
+    }
+
     // Empty state
     Column {
         anchors.centerIn: parent
@@ -74,9 +117,7 @@ FocusScope {
 
         delegate: Item {
             width: menuList.width;
-            height: (modelData.name === "TV" && vcrHardware && vcrHardware.tapeLoaded)
-                   ? root.sh * 0.1166666
-                   : root.sh * 0.0583333
+            height: root.sh * 0.0583333
 
             Item {
                 id: textClipContainer;
@@ -89,39 +130,6 @@ FocusScope {
                     anchors.fill: rowText;
                     visible: menuList.currentIndex === index;
                 }
-
-            Item {
-                visible: modelData.name === "TV" && vcrHardware && vcrHardware.tapeLoaded
-                anchors.left: parent.left
-                anchors.leftMargin: root.sw * 0.009375
-                anchors.top: parent.top
-                anchors.topMargin: root.sh * 0.0583333
-                width: menuList.width
-                height: root.sh * 0.0583333
-                clip: true
-
-                Text {
-                    id: tapeText
-                    text: vcrHardware && vcrHardware.tapeLoaded
-                          ? "TAPE LOADED " + vcrHardware.tapeLoadedName
-                          : ""
-                    color: menuList.currentIndex === index ? root.surfaceColor : root.primaryColor
-                    font.family: root.globalFont
-                    font.capitalization: Font.MixedCase
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: 0
-                    font.pixelSize: root.sh * 0.05
-                }
-
-                SequentialAnimation {
-                    running: tapeText.implicitWidth > parent.width
-                    loops: Animation.Infinite
-                    PauseAnimation { duration: 1500 }
-                    NumberAnimation { target: tapeText; property: "x"; to: parent.width - tapeText.implicitWidth; duration: Math.max(300, Math.abs(tapeText.implicitWidth - parent.width) * 20) }
-                    PauseAnimation { duration: 2000 }
-                    PropertyAction { target: tapeText; property: "x"; value: 0 }
-                }
-            }
 
                 Text {
                     id: rowText;
