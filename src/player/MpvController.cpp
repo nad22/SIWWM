@@ -528,7 +528,11 @@ void MpvController::showTransport(const QString &text) {
 }
 
 void MpvController::showVcrStatus(const QString &text) {
-    if (m_ipc->state() == QLocalSocket::ConnectedState)
+    if (m_ipc->state() != QLocalSocket::ConnectedState)
+        return;
+    if (!m_hasMediaKeysScript)
+        sendCommand({"show-text", text, text == QStringLiteral("TRACKING") ? 2000 : 3000, 0});
+    else if (text != QStringLiteral("TRACKING"))
         sendCommand({"script-message", "240mp-vcr-status", text});
 }
 

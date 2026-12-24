@@ -26,7 +26,7 @@ FocusScope {
         { key: "brightness", label: "OLED Brightness", unit: "", min: 0, max: 255, step: 5, decimals: 0, group: "display" },
         { key: "dim_brightness", label: "OLED Dim Brightness", unit: "", min: 0, max: 255, step: 5, decimals: 0, group: "display" },
         { key: "dim_timeout_min", label: "OLED Dim", unit: " min", min: 0, max: 120, step: 1, decimals: 0, group: "display" },
-        { key: "pixel_shift_px", label: "OLED Pixel Shift", unit: " px", min: 0, max: 4, step: 1, decimals: 0, group: "display" }
+        { key: "pixel_shift_px", label: "Burn in Protection", unit: " px", min: 0, max: 4, step: 1, decimals: 0, group: "display" }
     ]
 
     function valueFor(row) {

@@ -35,8 +35,11 @@ assert(status and show and events["file-loaded"])
 
 events["file-loaded"]()
 assert(status.data:find("TRACKING", 1, true) and status.updates == 1)
-assert(timers[#timers].seconds == 10)
+assert(timers[#timers].seconds == 2)
+timers[#timers].callback()
+assert(status.removed == 1)
 
+events["file-loaded"]()
 local trackingTimer = timers[#timers]
 show("LOAD")
 assert(trackingTimer.killed and status.data:find("LOAD", 1, true))
@@ -49,7 +52,7 @@ local ejectTimer = timers[#timers]
 show("INVALID")
 assert(not ejectTimer.killed and status.data:find("EJECT", 1, true))
 ejectTimer.callback()
-assert(status.removed == 1)
+assert(status.removed == 2)
 
 width, height = 0, 0
 show("LOAD")

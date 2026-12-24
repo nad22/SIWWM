@@ -214,7 +214,7 @@ Window {
         target: vcrHardware
         function onOsdRequested(text) {
             root.vcrOsdText = text
-            vcrOsdTimer.interval = text === "TRACKING" ? 10000 : 3000
+            vcrOsdTimer.interval = text === "TRACKING" ? 2000 : 3000
             vcrOsdTimer.restart()
         }
     }

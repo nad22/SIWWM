@@ -181,7 +181,7 @@ local function show_vcr_status(text, attempts)
         "{\\an7\\pos(%d,%d)\\fnVCR OSD Mono\\fs%d\\1c&HFFFFFF&\\3c&H000000&\\bord2\\shad0}%s",
         math.floor(ww * 0.04), math.floor(wh * 0.05), math.floor(wh * 0.06), text)
     vcr_status_overlay:update()
-    vcr_status_timer = mp.add_timeout(text == "TRACKING" and 10 or 3, function()
+    vcr_status_timer = mp.add_timeout(text == "TRACKING" and 2 or 3, function()
         vcr_status_overlay:remove()
         vcr_status_timer = nil
     end)

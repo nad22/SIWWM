@@ -729,6 +729,14 @@ void VcrHardwareController::initDisplay() {
             }
             return true;
         };
+        const auto writeBrightness = [&writePacket](int brightness) {
+            const unsigned char command[] = {0x00, 0x81};
+            const unsigned char value[] = {0x00, static_cast<unsigned char>(brightness)};
+            if (!writePacket(command, sizeof(command)) || !writePacket(value, sizeof(value)))
+                return false;
+            qInfo("[vcr.display] brightness sent=%d", brightness);
+            return true;
+        };
         const unsigned char commands[] = {
             0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40,
             0x8D, 0x14, 0x20, 0x00, 0xA1, 0xC8, 0xDA, 0x12,
@@ -758,13 +766,8 @@ void VcrHardwareController::initDisplay() {
                     io->framePending = false;
                 }
             }
-            if (brightness >= 0) {
-                const unsigned char command[] = {0x00, 0x81};
-                const unsigned char value[] = {0x00, static_cast<unsigned char>(brightness)};
-                if (!writePacket(command, sizeof(command)) || !writePacket(value, sizeof(value)))
-                    break;
-                qInfo("[vcr.display] brightness applied=%d", brightness);
-            }
+            if (brightness >= 0 && !writeBrightness(brightness))
+                break;
             if (!frame.empty()) {
                 const unsigned char commands[] = {0x21, 0x00, 127, 0x22, 0x00, 7};
                 for (unsigned char command : commands) {
@@ -774,6 +777,16 @@ void VcrHardwareController::initDisplay() {
                 }
             }
             for (int page = 0; page < 8 && !frame.empty() && !io->failed; ++page) {
+                int pendingBrightness = -1;
+                {
+                    std::lock_guard<std::mutex> lock(io->mutex);
+                    if (io->brightnessPending) {
+                        pendingBrightness = io->brightness;
+                        io->brightnessPending = false;
+                    }
+                }
+                if (pendingBrightness >= 0 && !writeBrightness(pendingBrightness))
+                    break;
                 unsigned char packet[129];
                 packet[0] = 0x40;
                 std::memcpy(packet + 1, frame.data() + page * 128, 128);
@@ -1008,14 +1021,13 @@ void VcrHardwareController::renderDisplay() {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_trackingUntilMs > now)
         drawText(1, 0, "TRACKING");
-    const QString playbackLabel = m_playbackState.compare("STOP", Qt::CaseInsensitive) == 0
-        ? QStringLiteral("STOP")
-        : (m_playbackState.contains("PAUSE", Qt::CaseInsensitive)
-            ? QStringLiteral("PAUSE") : QStringLiteral("PLAY"));
-    const QString rightLabel = m_cassetteStatusUntilMs > now ? m_cassetteStatus : playbackLabel;
-    drawText(128 - rightLabel.size() * 4, 0, rightLabel);
+    if (m_cassetteStatusUntilMs > now)
+        drawText(128 - m_cassetteStatus.size() * 4, 0, m_cassetteStatus);
 
     QString status = m_playbackState;
+    if (status.compare("STOP", Qt::CaseInsensitive) == 0 ||
+        status.contains("PLAY", Qt::CaseInsensitive))
+        status.clear();
     if (m_servoSequence == ServoSequence::Eject) status = "EJECT";
     else if (m_servoSequence == ServoSequence::Load) status = "LOAD";
     status = status.left(6).toUpper();
@@ -1064,7 +1076,7 @@ void VcrHardwareController::setPlaybackState(const QString &state,
             static_cast<int>(m_servoSequence), m_loadSwitchActive ? 1 : 0,
             m_loadEndstopActive ? 1 : 0);
     if (!wasPlaying && isPlaying) {
-        m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 10000;
+        m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 2000;
         qInfo("[vcr.display] TRACKING indicator active for playback start");
         emit osdRequested(QStringLiteral("TRACKING"));
         m_displayClockMode = false;
@@ -1102,13 +1114,16 @@ void VcrHardwareController::recordActivity() {
 }
 
 void VcrHardwareController::applyDisplayBrightness(int value) {
-    if (!m_displayAvailable || !m_displayIo || m_displayIo->failed)
+    if (!m_displayAvailable || !m_displayIo || m_displayIo->failed) {
+        qWarning("[vcr.display] cannot queue brightness=%d: OLED unavailable", value);
         return;
+    }
     {
         std::lock_guard<std::mutex> lock(m_displayIo->mutex);
         m_displayIo->brightness = qBound(0, value, 255);
         m_displayIo->brightnessPending = true;
     }
+    qInfo("[vcr.display] brightness queued=%d", qBound(0, value, 255));
     m_displayIo->changed.notify_one();
 }
 
