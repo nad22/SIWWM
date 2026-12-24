@@ -23,6 +23,8 @@ FocusScope {
         { key: "door_open_hold_sec", label: "Door Hold Time", unit: " s", min: 0, max: 5, step: 0.1, decimals: 1 },
         { key: "eject_max_run_sec", label: "Eject Motor Limit", unit: " s", min: 0.1, max: 10, step: 0.1, decimals: 1 },
         { key: "load_max_run_sec", label: "Load Motor Limit", unit: " s", min: 0.1, max: 30, step: 0.5, decimals: 1 },
+        { key: "clock_show_seconds", label: "Clock Seconds", unit: "", min: 0, max: 1, step: 1, decimals: 0, group: "display" },
+        { key: "clock_colon_blink", label: "Clock Colon Blink", unit: "", min: 0, max: 1, step: 1, decimals: 0, group: "display" },
         { key: "pixel_shift_px", label: "Burn in Protection", unit: " px", min: 0, max: 4, step: 1, decimals: 0, group: "display" }
     ]
 
@@ -31,6 +33,7 @@ FocusScope {
         var value = source[row.key]
         if (value === undefined) return 0
         if (row.key === "dim_timeout_min" && Number(value) === 0) return "OFF"
+        if (row.key === "clock_show_seconds" || row.key === "clock_colon_blink") return Number(value) === 1 ? "ON" : "OFF"
         if (row.decimals === 0) return Math.round(value)
         return Number(value).toFixed(row.decimals)
     }

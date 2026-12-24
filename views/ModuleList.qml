@@ -90,23 +90,37 @@ FocusScope {
                     visible: menuList.currentIndex === index;
                 }
 
-            Text {
+            Item {
                 visible: modelData.name === "TV" && vcrHardware && vcrHardware.tapeLoaded
-                text: vcrHardware && vcrHardware.tapeLoaded
-                      ? "TAPE LOADED " + vcrHardware.tapeLoadedName
-                      : ""
-                color: menuList.currentIndex === index ? root.surfaceColor : root.primaryColor
-                font.family: root.globalFont
-                font.capitalization: Font.MixedCase
                 anchors.left: parent.left
                 anchors.leftMargin: root.sw * 0.009375
                 anchors.top: parent.top
                 anchors.topMargin: root.sh * 0.0583333
-                height: root.sh * 0.0583333
-                verticalAlignment: Text.AlignVCenter
                 width: menuList.width
-                elide: Text.ElideRight
-                font.pixelSize: root.sh * 0.05
+                height: root.sh * 0.0583333
+                clip: true
+
+                Text {
+                    id: tapeText
+                    text: vcrHardware && vcrHardware.tapeLoaded
+                          ? "TAPE LOADED " + vcrHardware.tapeLoadedName
+                          : ""
+                    color: menuList.currentIndex === index ? root.surfaceColor : root.primaryColor
+                    font.family: root.globalFont
+                    font.capitalization: Font.MixedCase
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: 0
+                    font.pixelSize: root.sh * 0.05
+                }
+
+                SequentialAnimation {
+                    running: tapeText.implicitWidth > parent.width
+                    loops: Animation.Infinite
+                    PauseAnimation { duration: 1500 }
+                    NumberAnimation { target: tapeText; property: "x"; to: parent.width - tapeText.implicitWidth; duration: Math.max(300, Math.abs(tapeText.implicitWidth - parent.width) * 20) }
+                    PauseAnimation { duration: 2000 }
+                    PropertyAction { target: tapeText; property: "x"; value: 0 }
+                }
             }
 
                 Text {

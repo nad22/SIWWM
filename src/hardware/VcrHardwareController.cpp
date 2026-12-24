@@ -692,6 +692,8 @@ void VcrHardwareController::initDisplay() {
     m_displayDimBrightness = qBound(0, m_displayConfig.value("dim_brightness", 8).toInt(), 255);
     m_displayDimTimeoutMin = qBound(0, m_displayConfig.value("dim_timeout_min", 0).toInt(), 120);
     m_displayPixelShiftPx = qBound(0, m_displayConfig.value("pixel_shift_px", 1).toInt(), 4);
+    m_clockShowSeconds = m_displayConfig.value("clock_show_seconds", true).toBool();
+    m_clockColonBlink = m_displayConfig.value("clock_colon_blink", true).toBool();
 #ifdef Q_OS_LINUX
     const int bus = m_displayConfig.value("bus", 1).toInt();
     QString address = m_displayConfig.value("address", "0x3C").toString().trimmed();
@@ -994,24 +996,21 @@ void VcrHardwareController::renderDisplay() {
     drawRect(1, 42, 126, 1);
 
     const QString timecode = m_displayClockMode
-        ? QDateTime::currentDateTime().toString("HH:mm:ss")
+        ? QDateTime::currentDateTime().toString(m_clockShowSeconds ? "HH:mm:ss" : "HH:mm")
         : QString("%1:%2:%3")
               .arg(m_positionSeconds / 3600 % 24, 2, 10, QLatin1Char('0'))
               .arg(m_positionSeconds / 60 % 60, 2, 10, QLatin1Char('0'))
               .arg(m_positionSeconds % 60, 2, 10, QLatin1Char('0'));
 
-    if (timecode.size() == 8) {
-        const QString digits = QStringList{
-            timecode.mid(0, 1), timecode.mid(1, 1),
-            timecode.mid(3, 1), timecode.mid(4, 1),
-            timecode.mid(6, 1), timecode.mid(7, 1)
-        }.join("");
-
+    const bool colonVisible = !m_displayClockMode || !m_clockColonBlink ||
+                              ((QDateTime::currentMSecsSinceEpoch() / 1000) % 2 == 0);
+    if (timecode.size() == 8 || timecode.size() == 5) {
         int x = 8;
-        for (int i = 0; i < digits.size(); ++i) {
-            drawDigit7(x, 7, digits.at(i));
-            x += 13;
-            if (i == 1 || i == 3) {
+        for (int i = 0; i < timecode.size(); ++i) {
+            if (timecode.at(i).isDigit()) {
+                drawDigit7(x, 7, timecode.at(i));
+                x += 13;
+            } else if (timecode.at(i) == ':' && colonVisible) {
                 drawColon(x + 1, 7);
                 x += 5;
             }
@@ -1097,6 +1096,14 @@ void VcrHardwareController::setPlaybackState(const QString &state,
         }
     }
     m_playbackState = state;
+    if (state.compare("STOP", Qt::CaseInsensitive) == 0) {
+        m_vuLeft = 0.0;
+        m_vuRight = 0.0;
+        m_peakLeft = 0.0;
+        m_peakRight = 0.0;
+        m_peakHoldLeft = 0;
+        m_peakHoldRight = 0;
+    }
     m_positionSeconds = std::max(0, positionSeconds);
     m_durationSeconds = std::max(0, durationSeconds);
     if (!title.isEmpty())
@@ -1413,7 +1420,9 @@ QVariantMap VcrHardwareController::getDisplaySettings() const {
         {"brightness", m_displayBrightness},
         {"dim_brightness", m_displayDimBrightness},
         {"dim_timeout_min", m_displayDimTimeoutMin},
-        {"pixel_shift_px", m_displayPixelShiftPx}
+        {"pixel_shift_px", m_displayPixelShiftPx},
+        {"clock_show_seconds", m_clockShowSeconds},
+        {"clock_colon_blink", m_clockColonBlink}
     };
 }
 
@@ -1438,6 +1447,14 @@ bool VcrHardwareController::setDisplaySetting(const QString &key, double value) 
         } else {
             updateDisplayMaintenance();
         }
+    } else if (key == "clock_show_seconds") {
+        m_clockShowSeconds = qRound(value) != 0;
+        m_displayConfig["clock_show_seconds"] = m_clockShowSeconds;
+        renderDisplay();
+    } else if (key == "clock_colon_blink") {
+        m_clockColonBlink = qRound(value) != 0;
+        m_displayConfig["clock_colon_blink"] = m_clockColonBlink;
+        renderDisplay();
     } else if (key == "pixel_shift_px") {
         m_displayPixelShiftPx = qBound(0, qRound(value), 4);
         m_displayConfig["pixel_shift_px"] = m_displayPixelShiftPx;
@@ -1574,6 +1591,12 @@ void VcrHardwareController::triggerEject() {
         emit actionRequested("EJECT_COMPLETE");
         return;
     }
+    if (!m_loadSwitchActive || !m_loadEndstopActive) {
+        qInfo("[vcr.hardware] EJECT ignored: LOAD=%d LOAD_STOP=%d",
+              m_loadSwitchActive ? 1 : 0, m_loadEndstopActive ? 1 : 0);
+        emit actionRequested("EJECT_COMPLETE");
+        return;
+    }
     if (m_servoSequence != ServoSequence::None) {
         qInfo("[vcr.hardware] EJECT ignored: another servo sequence is active");
         return;
@@ -1607,6 +1630,14 @@ void VcrHardwareController::advanceServoSequence() {
     }
 
     if (m_servoPhase == 0 && now - m_servoStartedMs >= m_ejectStartDelayMs) {
+        if (!m_loadSwitchActive || !m_loadEndstopActive) {
+            qInfo("[vcr.hardware] EJECT aborted: LOAD=%d LOAD_STOP=%d",
+                  m_loadSwitchActive ? 1 : 0, m_loadEndstopActive ? 1 : 0);
+            m_servoSequence = ServoSequence::None;
+            emit actionRequested("EJECT_COMPLETE");
+            renderDisplay();
+            return;
+        }
         setPwmPulse(m_servo2Dir, 500 + (m_servo2OpenAngle * 1900 / 180));
         m_servoPhase = 1;
         m_servoPhaseMs = now;

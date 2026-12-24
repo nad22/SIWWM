@@ -145,6 +145,8 @@ private:
     int m_displayDimBrightness = 8;
     int m_displayDimTimeoutMin = 0;
     int m_displayPixelShiftPx = 1;
+    bool m_clockShowSeconds = true;
+    bool m_clockColonBlink = true;
     int m_displayPixelShiftOffset = 0;
     int m_displayPixelShiftStep = 0;
     bool m_displayDimmed = false;
