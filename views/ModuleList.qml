@@ -93,7 +93,7 @@ FocusScope {
             Text {
                 visible: modelData.name === "TV" && vcrHardware && vcrHardware.tapeLoaded
                 text: vcrHardware && vcrHardware.tapeLoaded
-                      ? "TAPE LOADED  " + vcrHardware.tapeLoadedName
+                      ? "TAPE LOADED " + vcrHardware.tapeLoadedName
                       : ""
                 color: menuList.currentIndex === index ? root.surfaceColor : root.primaryColor
                 font.family: root.globalFont
@@ -102,6 +102,8 @@ FocusScope {
                 anchors.leftMargin: root.sw * 0.009375
                 anchors.top: parent.top
                 anchors.topMargin: root.sh * 0.0583333
+                height: root.sh * 0.0583333
+                verticalAlignment: Text.AlignVCenter
                 width: menuList.width
                 elide: Text.ElideRight
                 font.pixelSize: root.sh * 0.05
@@ -113,7 +115,10 @@ FocusScope {
                     color: menuList.currentIndex === index ? root.surfaceColor : root.primaryColor;
                     font.family: root.globalFont;
                     font.capitalization: Font.AllUppercase;
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.top: parent.top
+                    anchors.topMargin: root.sh * 0.0041667
+                    height: root.sh * 0.0583333
+                    verticalAlignment: Text.AlignVCenter
                     x: 0
                     topPadding: root.sh * 0.0041667 //2
                     leftPadding: root.sw * 0.009375 //6

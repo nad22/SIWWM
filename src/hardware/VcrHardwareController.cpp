@@ -1021,23 +1021,24 @@ void VcrHardwareController::renderDisplay() {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_trackingUntilMs > now)
         drawText(1, 0, "TRACKING");
-    if (m_cassetteStatusUntilMs > now)
+    if (m_cassetteStatusUntilMs > now &&
+        m_cassetteStatus.compare("EJECT", Qt::CaseInsensitive) != 0)
         drawText(128 - m_cassetteStatus.size() * 4, 0, m_cassetteStatus);
 
-    QString status = m_playbackState;
-    if (status.compare("STOP", Qt::CaseInsensitive) == 0 ||
-        status.contains("PLAY", Qt::CaseInsensitive))
-        status.clear();
-    if (m_servoSequence == ServoSequence::Eject) status = "EJECT";
-    else if (m_servoSequence == ServoSequence::Load) status = "LOAD";
-    status = status.left(6).toUpper();
-    drawText(8, 36, status);
+    QString status;
+    if (m_servoSequence == ServoSequence::Load)
+        status = "LOAD";
+    else
+        status = m_tapeLoadedName.isEmpty() ? "NO TAPE LOADED" : m_tapeLoadedName;
+    status = status.left(14).toUpper();
+    const int statusWidth = status.size() * 4;
+    drawText((128 - statusWidth) / 2, 36, status);
 
     if (m_tapeLoaded || m_loadSwitchActive || m_loadEndstopActive || m_playbackState != "STOP")
-        drawCassette(100, 5);
+        drawCassette(100, 8);
 
     if (m_displayClockMode)
-        drawText(104, 21, "TIME");
+        drawText(104, 24, "TIME");
 
     double targetLeft = 0.0;
     double targetRight = 0.0;
@@ -1087,8 +1088,6 @@ void VcrHardwareController::setPlaybackState(const QString &state,
             emit osdRequested(QStringLiteral("TRACKING"));
         }
         m_displayClockMode = false;
-    } else if (state.compare("STOP", Qt::CaseInsensitive) == 0) {
-        m_displayClockMode = true;
     }
     if (m_playbackState.compare(state, Qt::CaseInsensitive) != 0) {
         m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();

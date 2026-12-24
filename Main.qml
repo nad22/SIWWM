@@ -271,6 +271,12 @@ Window {
             idleTracker.mpvActive = false
             idleTracker.resetActivity()
             root.dismissScreenSaver()
+            if (reason === "stopped") {
+                root.appNavStack = []
+                root.appCurrentParams = {}
+                moduleLoader.setSource("views/ModuleList.qml", {})
+                moduleLoader.forceActiveFocus()
+            }
         }
     }
 
