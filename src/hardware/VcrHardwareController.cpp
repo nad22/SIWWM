@@ -1040,9 +1040,8 @@ void VcrHardwareController::renderDisplay() {
         status = "LOAD";
     else
         status = m_tapeLoadedName.isEmpty() ? "NO TAPE LOADED" : m_tapeLoadedName;
-    status = status.left(14).toUpper();
-    const int statusWidth = status.size() * 4;
-    drawText((128 - statusWidth) / 2, 39, status);
+    // 30 characters fill the row and survive the 4 px pixel shift on both sides.
+    drawText(4, 39, status.left(30).toUpper());
 
     if (m_tapeLoaded || m_loadSwitchActive || m_loadEndstopActive || m_playbackState != "STOP")
         drawCassette(100, 11);
