@@ -139,6 +139,15 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
                        : QFileInfo(QUrl(url).path()).fileName();
         if (tapeName.isEmpty()) tapeName = url;
     }
+    {
+        const QString suffix = QFileInfo(tapeName).suffix().toLower();
+        static const QSet<QString> mediaSuffixes = {
+            "avi", "flv", "iso", "m2ts", "m3u", "m3u8", "m4v", "mkv", "mov",
+            "mp4", "mpeg", "mpg", "pls", "ts", "vob", "webm", "wmv"
+        };
+        if (mediaSuffixes.contains(suffix))
+            tapeName = QFileInfo(tapeName).completeBaseName();
+    }
     emit tapeLoadedChanged(url, tapeName);
 
     if (m_process) {
