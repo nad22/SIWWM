@@ -61,7 +61,7 @@ FocusScope {
             font.pixelSize: root.sh * 0.05 //24
         }
         Text {
-            text: "Please add items in the local files media directory"
+            text: "Please add tapes in the local tapes media directory"
             color: root.tertiaryColor
             font.family: root.globalFont
             font.capitalization: Font.AllUppercase

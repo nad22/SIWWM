@@ -1,6 +1,6 @@
 {
   "id": "com.240mp.local_files",
-  "name": "Local Files",
+  "name": "Local Tapes",
   "icon": "assets/images/logo.svg",
   "entry_point_qml": "views/Root.qml",
   "settings": [

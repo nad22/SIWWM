@@ -34,7 +34,7 @@ FocusScope {
         currentPath = item.path
         console.log("TV starting:", currentPath)
         mpvController.loadAndPlay(currentPath, 0.0, 0, -1, [], [], false,
-                                  -1, 0.0, "", false, "", false,
+                                  -1, 0.0, "", false, "tv", false,
                                   [], 0.0, false, [])
     }
 

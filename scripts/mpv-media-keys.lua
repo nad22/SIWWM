@@ -196,7 +196,9 @@ end
 
 mp.register_script_message("240mp-vcr-status", request_vcr_status)
 mp.register_event("file-loaded", function()
-    request_vcr_status("TRACKING")
+    if mp.get_opt("vcr-tv-mode") ~= "1" then
+        request_vcr_status("TRACKING")
+    end
 end)
 
 -- Pause is reported by mpv itself, so every pause source is labelled the same way.

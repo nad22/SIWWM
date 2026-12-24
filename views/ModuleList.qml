@@ -35,7 +35,24 @@ FocusScope {
         anchors.topMargin: root.sh * 0.125 //60
         anchors.leftMargin: root.sw * 0.125 //80
     }
-
+    Text {
+        visible: vcrHardware ? vcrHardware.tapeLoaded : false
+        text: vcrHardware && vcrHardware.tapeLoaded
+              ? "Tape loaded\n" + vcrHardware.tapeLoadedName
+              : ""
+        color: root.primaryColor
+        font.family: root.globalFont
+        font.capitalization: Font.MixedCase
+        wrapMode: Text.Wrap
+        elide: Text.ElideRight
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: root.sh * 0.125
+        anchors.rightMargin: root.sw * 0.125
+        width: root.sw * 0.38
+        horizontalAlignment: Text.AlignRight
+        font.pixelSize: root.sh * 0.0333333
+    }
     // Empty state
     Column {
         anchors.centerIn: parent

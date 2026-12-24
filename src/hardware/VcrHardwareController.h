@@ -18,6 +18,8 @@ class VcrHardwareController : public QObject {
     Q_PROPERTY(bool remoteAvailable READ remoteAvailable NOTIFY stateChanged)
     Q_PROPERTY(bool loadSwitchActive READ loadSwitchActive NOTIFY stateChanged)
     Q_PROPERTY(bool loadEndstopActive READ loadEndstopActive NOTIFY stateChanged)
+    Q_PROPERTY(bool tapeLoaded READ tapeLoaded NOTIFY stateChanged)
+    Q_PROPERTY(QString tapeLoadedName READ tapeLoadedName NOTIFY stateChanged)
 
 public:
     struct ButtonMapping {
@@ -43,12 +45,17 @@ public:
     bool remoteAvailable() const { return m_remoteAvailable; }
     bool loadSwitchActive() const { return m_loadSwitchActive; }
     bool loadEndstopActive() const { return m_loadEndstopActive; }
+    bool tapeLoaded() const { return m_tapeLoaded; }
+    QString tapeLoadedName() const { return m_tapeLoadedName; }
     void recordActivity();
 
     Q_INVOKABLE void setPlaybackState(const QString &state,
                                       int positionSeconds,
                                       int durationSeconds,
-                                      const QString &title);
+                                      const QString &title,
+                                      bool showTracking = true);
+    Q_INVOKABLE void setTapeLoaded(const QString &name);
+    Q_INVOKABLE void clearTapeLoaded();
     Q_INVOKABLE void toggleDisplayClock();
     Q_INVOKABLE void stopAllServoSequences();
     Q_INVOKABLE void triggerLoad();
@@ -144,6 +151,8 @@ private:
     bool m_displayClockMode = true;
     qint64 m_cassetteStatusUntilMs = 0;
     QString m_cassetteStatus;
+    bool m_tapeLoaded = false;
+    QString m_tapeLoadedName;
     qint64 m_lastDisplayActivityMs = 0;
     qint64 m_trackingUntilMs = 0;
     qint64 m_nextPixelShiftMs = 0;

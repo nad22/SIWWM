@@ -97,7 +97,7 @@ FocusScope {
             }
         }
 
-        // mpv exited for any reason ("eof"/"stopped"/"failed"). Local Files has no
+        // mpv exited for any reason ("eof"/"stopped"/"failed"). Local Tapes has no
         // autoplay-next or transcode-retry, so every exit is handled the same way:
         // save/clear the resume position and return to the menu. Handling the single
         // playbackEnded signal here is what keeps the app from freezing on a natural

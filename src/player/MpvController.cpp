@@ -116,6 +116,31 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
                                  bool imageContent, const QStringList &extraArgs, const QString &jellyfinToken,
                                  const QStringList &extraUrls,
                                  const QStringList &titles) {
+    m_tvMode = oscMode == QStringLiteral("tv");
+    m_tapeLaunch = TapeLaunch{
+        url, audioTrack, subTrack, subFiles, subLangs, loop, playlistStart,
+        transcodeOffsetSec, plexToken, muteAudio, oscMode, shuffle, subTitles,
+        imageDurationSec, imageContent, extraArgs, jellyfinToken, extraUrls, titles
+    };
+    m_tapeLaunchLoaded = true;
+    m_tapeStopPositionMs = qMax(0, qRound(startSeconds * 1000.0f));
+
+    QString tapeName;
+    for (const QString &title : titles) {
+        if (!title.trimmed().isEmpty()) {
+            tapeName = title.trimmed().replace("\n", " ");
+            break;
+        }
+    }
+    if (tapeName.isEmpty()) {
+        const QUrl mediaUrl(url);
+        tapeName = mediaUrl.isLocalFile()
+                       ? QFileInfo(mediaUrl.toLocalFile()).fileName()
+                       : QFileInfo(QUrl(url).path()).fileName();
+        if (tapeName.isEmpty()) tapeName = url;
+    }
+    emit tapeLoadedChanged(url, tapeName);
+
     if (m_process) {
         m_process->disconnect();
         if (m_process->state() != QProcess::NotRunning) {
@@ -254,6 +279,8 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
     }
 
     QStringList scriptOpts;
+    if (m_tvMode)
+        scriptOpts << QStringLiteral("vcr-tv-mode=1");
     if (transcodeOffsetSec > 0.5f)
         scriptOpts << QString("transcode-offset=%1").arg(double(transcodeOffsetSec), 0, 'f', 3);
     if (screensaverTimeout > 0)
@@ -508,11 +535,34 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
 }
 
 void MpvController::stop() {
+    if (m_position > 0)
+        m_tapeStopPositionMs = m_position;
     if (m_ipc->state() == QLocalSocket::ConnectedState) {
         sendCommand({"quit"});
     } else if (m_process && m_process->state() != QProcess::NotRunning) {
         m_process->terminate();
     }
+}
+
+bool MpvController::replayStoppedTape() {
+    if (!m_tapeLaunchLoaded)
+        return false;
+    if (m_process && m_process->state() != QProcess::NotRunning)
+        return false;
+    const TapeLaunch launch = m_tapeLaunch;
+    loadAndPlay(launch.url, m_tapeStopPositionMs / 1000.0f,
+                launch.audioTrack, launch.subTrack, launch.subFiles, launch.subLangs,
+                launch.loop, launch.playlistStart, launch.transcodeOffsetSec,
+                launch.plexToken, launch.muteAudio, launch.oscMode, launch.shuffle,
+                launch.subTitles, launch.imageDurationSec, launch.imageContent,
+                launch.extraArgs, launch.jellyfinToken, launch.extraUrls, launch.titles);
+    return true;
+}
+
+void MpvController::clearTape() {
+    m_tapeLaunchLoaded = false;
+    m_tapeStopPositionMs = 0;
+    m_tapeLaunch = TapeLaunch{};
 }
 
 void MpvController::seekTo(int positionMs) {
@@ -695,6 +745,12 @@ void MpvController::onProcessFinished() {
     QFile::remove(m_socketPath);
     const int pos = m_position;
     const int dur = m_duration;
+    if (m_tapeLaunchLoaded) {
+        if (m_lastEndFileReason == "eof")
+            m_tapeStopPositionMs = 0;
+        else if (pos > 0)
+            m_tapeStopPositionMs = pos;
+    }
     m_position = 0;
     m_duration = 0;
 

@@ -1033,7 +1033,7 @@ void VcrHardwareController::renderDisplay() {
     status = status.left(6).toUpper();
     drawText(8, 36, status);
 
-    if (m_playbackState != "STOP")
+    if (m_tapeLoaded || m_playbackState != "STOP")
         drawCassette(100, 5);
 
     double targetLeft = 0.0;
@@ -1062,7 +1062,8 @@ void VcrHardwareController::renderDisplay() {
 void VcrHardwareController::setPlaybackState(const QString &state,
                                              int positionSeconds,
                                              int durationSeconds,
-                                             const QString &title) {
+                                             const QString &title,
+                                             bool showTracking) {
     if (m_playbackState == state &&
         m_positionSeconds == std::max(0, positionSeconds) &&
         m_durationSeconds == std::max(0, durationSeconds) &&
@@ -1076,9 +1077,12 @@ void VcrHardwareController::setPlaybackState(const QString &state,
             static_cast<int>(m_servoSequence), m_loadSwitchActive ? 1 : 0,
             m_loadEndstopActive ? 1 : 0);
     if (!wasPlaying && isPlaying) {
-        m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 2000;
-        qInfo("[vcr.display] TRACKING indicator active for playback start");
-        emit osdRequested(QStringLiteral("TRACKING"));
+        m_trackingUntilMs = 0;
+        if (showTracking) {
+            m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 2000;
+            qInfo("[vcr.display] TRACKING indicator active for playback start");
+            emit osdRequested(QStringLiteral("TRACKING"));
+        }
         m_displayClockMode = false;
     } else if (state.compare("STOP", Qt::CaseInsensitive) == 0) {
         m_displayClockMode = true;
@@ -1095,6 +1099,20 @@ void VcrHardwareController::setPlaybackState(const QString &state,
     m_durationSeconds = std::max(0, durationSeconds);
     if (!title.isEmpty())
         m_title = title;
+    renderDisplay();
+}
+
+void VcrHardwareController::setTapeLoaded(const QString &name) {
+    m_tapeLoaded = true;
+    m_tapeLoadedName = name;
+    emit stateChanged();
+    renderDisplay();
+}
+
+void VcrHardwareController::clearTapeLoaded() {
+    m_tapeLoaded = false;
+    m_tapeLoadedName.clear();
+    emit stateChanged();
     renderDisplay();
 }
 
@@ -1549,11 +1567,9 @@ void VcrHardwareController::triggerEject() {
           m_servosAvailable ? 1 : 0, m_loadSwitchActive ? 1 : 0,
           m_loadEndstopActive ? 1 : 0, static_cast<int>(m_servoSequence),
           qPrintable(m_playbackState));
-    if (!m_servosAvailable)
-        return;
-    if (!m_loadSwitchActive || !m_loadEndstopActive) {
-        qInfo("[vcr.hardware] EJECT ignored: LOAD=%d LOAD_STOP=%d",
-              m_loadSwitchActive ? 1 : 0, m_loadEndstopActive ? 1 : 0);
+    clearTapeLoaded();
+    if (!m_servosAvailable) {
+        emit actionRequested("EJECT_COMPLETE");
         return;
     }
     if (m_servoSequence != ServoSequence::None) {

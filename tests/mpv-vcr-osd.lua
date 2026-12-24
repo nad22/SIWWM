@@ -3,6 +3,7 @@ local events = {}
 local overlays = {}
 local timers = {}
 local width, height = 1280, 720
+local tvMode = false
 
 package.preload["mp.assdraw"] = function() return {} end
 
@@ -19,6 +20,10 @@ mp = {
     add_forced_key_binding = function() end,
     observe_property = function() end,
     get_osd_size = function() return width, height end,
+    get_opt = function(name)
+        if name == "vcr-tv-mode" and tvMode then return "1" end
+        return nil
+    end,
     add_timeout = function(seconds, callback)
         local timer = { seconds = seconds, callback = callback, killed = false }
         function timer:kill() self.killed = true end
@@ -62,5 +67,12 @@ width, height = 640, 480
 retry.callback()
 assert(status.data:find("LOAD", 1, true) and status.res_x == 640 and status.res_y == 480)
 assert(timers[#timers].seconds == 3)
+
+tvMode = true
+local previousUpdates = status.updates
+events["file-loaded"]()
+assert(status.updates == previousUpdates)
+show("EJECT")
+assert(status.data:find("EJECT", 1, true))
 
 print("mpv VCR OSD tests passed")

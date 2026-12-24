@@ -256,21 +256,29 @@ int main(int argc, char *argv[]) {
     QObject::connect(&inputManager, &InputManager::mpvKeyRequested,
                      &vcrHardware, &VcrHardwareController::recordActivity);
 
+    QObject::connect(&mpvController, &MpvController::tapeLoadedChanged,
+                     &vcrHardware, [&vcrHardware](const QString &, const QString &name) {
+                         vcrHardware.setTapeLoaded(name);
+                     });
+
     QObject::connect(&mpvController, &MpvController::positionChanged,
                      &vcrHardware, [&vcrHardware, &mpvController](int position) {
                          vcrHardware.setPlaybackState("PLAY", position / 1000,
                                                       mpvController.duration() / 1000,
-                                                      QStringLiteral("SIWWM"));
+                                                      QStringLiteral("SIWWM"),
+                                                      !mpvController.isTvMode());
                      });
     QObject::connect(&mpvController, &MpvController::durationChanged,
                      &vcrHardware, [&vcrHardware, &mpvController](int duration) {
                          vcrHardware.setPlaybackState("PLAY", mpvController.position() / 1000,
                                                       duration / 1000,
-                                                      QStringLiteral("SIWWM"));
+                                                      QStringLiteral("SIWWM"),
+                                                      !mpvController.isTvMode());
                      });
     QObject::connect(&mpvController, &MpvController::playbackEnded,
-                     &vcrHardware, [&vcrHardware](int, int, const QString &) {
-                         vcrHardware.setPlaybackState("STOP", 0, 0, QStringLiteral("SIWWM"));
+                     &vcrHardware, [&vcrHardware](int position, int duration, const QString &) {
+                         vcrHardware.setPlaybackState("STOP", position / 1000, duration / 1000,
+                                                     QStringLiteral("SIWWM"));
                      });
 
     QObject::connect(&vcrHardware, &VcrHardwareController::osdRequested,
@@ -293,14 +301,18 @@ int main(int argc, char *argv[]) {
                              mpvController.stopShuttle();
                              mpvController.showTransport("STOP");
                              QTimer::singleShot(400, &mpvController, [&mpvController] { mpvController.stop(); });
-                         } else if (event == "STOPPED" || event == "EJECT_COMPLETE") {
+                         } else if (event == "STOPPED") {
                              mpvController.stop();
+                         } else if (event == "EJECT_COMPLETE") {
+                             mpvController.stop();
+                             mpvController.clearTape();
+                             vcrHardware.clearTapeLoaded();
                          } else if (event == "EJECT_STARTED") {
                              mpvController.stop();
                          } else if (event == "PLAY" || event == "PLAY_PAUSE" || event == "PLAYPAUSE" || event == "PAUSE") {
                              if (mpvController.shuttling())
                                  mpvController.stopShuttle();
-                             else
+                             else if (!mpvController.replayStoppedTape())
                                  mpvController.sendKey("PLAYPAUSE");
                          } else if (event == "FF" || event == "FAST_FORWARD" || event == "FORWARD") {
                              mpvController.shuttle(1, skipSeconds("ff_seconds", 30.0), skipSeconds("spool_step", 5.0));

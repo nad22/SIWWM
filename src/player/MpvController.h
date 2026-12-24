@@ -25,6 +25,7 @@ public:
     int position()    const { return m_position;    }
     int duration()    const { return m_duration;    }
     int playlistPos() const { return m_playlistPos; }
+    bool isTvMode() const { return m_tvMode; }
 
     Q_INVOKABLE void loadAndPlay(const QString &url, float startSeconds,
                                   int audioTrack, int subTrack,
@@ -58,6 +59,9 @@ public:
     void showVcrStatus(const QString &text);
     bool shuttling() const { return m_shuttleDir != 0; }
     Q_INVOKABLE void sendKey(const QString &key);
+    Q_INVOKABLE bool replayStoppedTape();
+    Q_INVOKABLE void clearTape();
+    Q_INVOKABLE bool tapeLoaded() const { return m_tapeLaunchLoaded; }
     Q_INVOKABLE void showOsdSkipPrompt();
     Q_INVOKABLE void clearOsdPrompt();
 
@@ -98,6 +102,7 @@ signals:
     // nothing to cycle (see `audio-cycle` in scripts/mpv-osc.lua). As above, the
     // module owns the change.
     void audioCycleRequested();
+    void tapeLoadedChanged(const QString &url, const QString &name);
 
 private slots:
     void onProcessFinished();
@@ -157,12 +162,38 @@ private:
     int           m_duration     = 0;
     int           m_playlistPos  = -1;
     bool          m_headlessMode = false;
+    bool          m_tvMode = false;
     int           m_displayIndex = 0;   // see setTargetDisplay()
     QString       m_displayScreenName;
     int           m_previousVt   = -1;
     bool          m_hasMpvOscScript     = false;
     bool          m_hasAmbientOscScript = false;
     bool          m_hasMediaKeysScript  = false;
+
+    struct TapeLaunch {
+        QString url;
+        int audioTrack = 0;
+        int subTrack = 0;
+        QStringList subFiles;
+        QStringList subLangs;
+        bool loop = false;
+        int playlistStart = -1;
+        float transcodeOffsetSec = 0.0f;
+        QString plexToken;
+        bool muteAudio = false;
+        QString oscMode;
+        bool shuffle = false;
+        QStringList subTitles;
+        float imageDurationSec = 0.0f;
+        bool imageContent = false;
+        QStringList extraArgs;
+        QString jellyfinToken;
+        QStringList extraUrls;
+        QStringList titles;
+    };
+    TapeLaunch m_tapeLaunch;
+    bool m_tapeLaunchLoaded = false;
+    int m_tapeStopPositionMs = 0;
 
     // Session volume memory. A volume the user sets during playback carries into
     // every later play until the app exits (deliberately not written to config:
