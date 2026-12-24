@@ -33,9 +33,10 @@ FocusScope {
         var item = randomDeck.shift()
         currentPath = item.path
         console.log("TV starting:", currentPath)
-        mpvController.loadAndPlay(currentPath, 0.0, 0, -1, [], [], false,
+        var iso = currentPath.toLowerCase().endsWith(".iso")
+        mpvController.loadAndPlay(iso ? "dvd://" : currentPath, 0.0, 0, -1, [], [], false,
                                   -1, 0.0, "", false, "tv", false,
-                                  [], 0.0, false, [])
+                                  [], 0.0, false, iso ? ["--dvd-device=" + currentPath] : [])
     }
 
     Keys.onPressed: function(event) {

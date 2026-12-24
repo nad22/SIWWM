@@ -16,7 +16,7 @@ static const QStringList kPlaylistExts = {
 };
 // full list of supported playback types (combo of video, image and playlist)
 static const QStringList kMediaExts =
-    QStringList{ "mp4", "mkv", "avi", "mov", "m4v", "webm", "wmv", "flv", "f4v", "mpg", "mpeg", "vob" }
+    QStringList{ "mp4", "mkv", "avi", "mov", "m4v", "webm", "wmv", "flv", "f4v", "mpg", "mpeg", "vob", "iso" }
     + kImageExts
     + kPlaylistExts;
 
@@ -40,6 +40,10 @@ bool LocalFilesBackend::isImage(const QString &path) const {
 
 bool LocalFilesBackend::isPlaylist(const QString &path) const {
     return kPlaylistExts.contains(QFileInfo(path).suffix().toLower());
+}
+
+bool LocalFilesBackend::isIso(const QString &path) const {
+    return QFileInfo(path).suffix().compare("iso", Qt::CaseInsensitive) == 0;
 }
 
 // True if an .m3u/.m3u8 references at least one image entry. Used to decide whether

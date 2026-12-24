@@ -10,7 +10,7 @@
 namespace {
 const QStringList kVideoFilters = {
     "*.mp4", "*.mkv", "*.avi", "*.mov", "*.m4v", "*.webm",
-    "*.wmv", "*.flv", "*.f4v", "*.mpg", "*.mpeg", "*.vob"
+    "*.wmv", "*.flv", "*.f4v", "*.mpg", "*.mpeg", "*.vob", "*.iso"
 };
 }
 

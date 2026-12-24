@@ -107,7 +107,9 @@ FocusScope {
             var dur   = lastKnownDurationMs  || finalDurationMs
             var plPos = lastKnownPlaylistPos
 
-            if (isPlaylist(filePath)) {
+            if (isIso(filePath)) {
+                localFilesBackend.clearPosition(filePath)
+            } else if (isPlaylist(filePath)) {
                 // The per-item duration can't tell "finished the list" from
                 // "finished one video of it", but the exit reason can: mpv only
                 // ends with "eof" when the final item played to its end (a quit
@@ -162,7 +164,7 @@ FocusScope {
         // Shuffle only applies to playlists; "Always" wins over resume: a shuffled
         // playlist starts fresh & random; resume position (a sequential item index)
         // is meaningless once order is randomized.
-        var canShuffle = isPlaylist(filePath)
+        var canShuffle = isPlaylist(filePath) && !isIso(filePath)
         if (canShuffle && shuffleSetting === "yes") {
             play(0, -1, true)
             return
@@ -171,6 +173,11 @@ FocusScope {
         // A standalone image has no meaningful playback position, so it bypasses
         // resume entirely (no saved-position lookup, no "RESUME PLAYBACK?" overlay).
         // Images inside a playlist still resume via the playlist's item index below.
+        if (isIso(filePath)) {
+            play(0, -1, false)
+            return
+        }
+
         if (!canShuffle && isImage(filePath)) {
             play(0, -1, false)
             return
@@ -215,7 +222,12 @@ FocusScope {
     }
 
     function play(startMs, plPos, shuffle) {
-        mpvController.loadAndPlay(filePath, startMs > 0 ? startMs / 1000.0 : 0.0, 0, subFlag, [], subtitleLangs, loopOn, plPos, 0.0, "", false, "", shuffle, [], imageDurationSec, imageContent)
+        if (isIso(filePath)) {
+            mpvController.loadAndPlay("dvd://", 0.0, 0, subFlag, [], subtitleLangs, false, -1, 0.0, "", false, "", false, [], imageDurationSec, false,
+                                      ["--dvd-device=" + filePath])
+        } else {
+            mpvController.loadAndPlay(filePath, startMs > 0 ? startMs / 1000.0 : 0.0, 0, subFlag, [], subtitleLangs, loopOn, plPos, 0.0, "", false, "", shuffle, [], imageDurationSec, imageContent)
+        }
     }
 
     Rectangle {
@@ -294,6 +306,10 @@ FocusScope {
 
     function isPlaylist(path) {
         return localFilesBackend.isPlaylist(path)
+    }
+
+    function isIso(path) {
+        return localFilesBackend.isIso(path)
     }
 
     function isImage(path) {
