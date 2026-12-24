@@ -35,24 +35,6 @@ FocusScope {
         anchors.topMargin: root.sh * 0.125 //60
         anchors.leftMargin: root.sw * 0.125 //80
     }
-    Text {
-        visible: vcrHardware ? vcrHardware.tapeLoaded : false
-        text: vcrHardware && vcrHardware.tapeLoaded
-              ? "Tape loaded\n" + vcrHardware.tapeLoadedName
-              : ""
-        color: root.primaryColor
-        font.family: root.globalFont
-        font.capitalization: Font.MixedCase
-        wrapMode: Text.Wrap
-        elide: Text.ElideRight
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.topMargin: root.sh * 0.125
-        anchors.rightMargin: root.sw * 0.125
-        width: root.sw * 0.38
-        horizontalAlignment: Text.AlignRight
-        font.pixelSize: root.sh * 0.0333333
-    }
     // Empty state
     Column {
         anchors.centerIn: parent
@@ -92,7 +74,9 @@ FocusScope {
 
         delegate: Item {
             width: menuList.width;
-            height: root.sh * 0.0583333 //28
+            height: (modelData.name === "TV" && vcrHardware && vcrHardware.tapeLoaded)
+                   ? root.sh * 0.1166666
+                   : root.sh * 0.0583333
 
             Item {
                 id: textClipContainer;
@@ -105,6 +89,23 @@ FocusScope {
                     anchors.fill: rowText;
                     visible: menuList.currentIndex === index;
                 }
+
+            Text {
+                visible: modelData.name === "TV" && vcrHardware && vcrHardware.tapeLoaded
+                text: vcrHardware && vcrHardware.tapeLoaded
+                      ? "TAPE LOADED  " + vcrHardware.tapeLoadedName
+                      : ""
+                color: menuList.currentIndex === index ? root.surfaceColor : root.primaryColor
+                font.family: root.globalFont
+                font.capitalization: Font.MixedCase
+                anchors.left: parent.left
+                anchors.leftMargin: root.sw * 0.009375
+                anchors.top: parent.top
+                anchors.topMargin: root.sh * 0.0583333
+                width: menuList.width
+                elide: Text.ElideRight
+                font.pixelSize: root.sh * 0.05
+            }
 
                 Text {
                     id: rowText;

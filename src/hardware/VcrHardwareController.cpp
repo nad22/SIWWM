@@ -1033,11 +1033,11 @@ void VcrHardwareController::renderDisplay() {
     status = status.left(6).toUpper();
     drawText(8, 36, status);
 
-    if (m_tapeLoaded || m_loadSwitchActive || m_loadEndstopActive || m_playbackState != "STOP") {
+    if (m_tapeLoaded || m_loadSwitchActive || m_loadEndstopActive || m_playbackState != "STOP")
         drawCassette(100, 5);
-        if (m_displayClockMode)
-            drawText(104, 21, "TIME");
-    }
+
+    if (m_displayClockMode)
+        drawText(104, 21, "TIME");
 
     double targetLeft = 0.0;
     double targetRight = 0.0;
