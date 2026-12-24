@@ -527,6 +527,11 @@ void MpvController::showTransport(const QString &text) {
     sendCommand({"script-message", "240mp-transport", text, "0"});
 }
 
+void MpvController::showVcrStatus(const QString &text) {
+    if (m_ipc->state() == QLocalSocket::ConnectedState)
+        sendCommand({"script-message", "240mp-vcr-status", text});
+}
+
 void MpvController::shuttle(int direction, double baseSpeed, double stepSpeed) {
     if (m_ipc->state() != QLocalSocket::ConnectedState)
         return;

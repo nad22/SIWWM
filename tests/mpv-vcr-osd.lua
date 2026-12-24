@@ -1,0 +1,63 @@
+local messages = {}
+local events = {}
+local overlays = {}
+local timers = {}
+local width, height = 1280, 720
+
+package.preload["mp.assdraw"] = function() return {} end
+
+mp = {
+    create_osd_overlay = function()
+        local overlay = { updates = 0, removed = 0 }
+        function overlay:update() self.updates = self.updates + 1 end
+        function overlay:remove() self.removed = self.removed + 1 end
+        overlays[#overlays + 1] = overlay
+        return overlay
+    end,
+    register_script_message = function(name, callback) messages[name] = callback end,
+    register_event = function(name, callback) events[name] = callback end,
+    add_forced_key_binding = function() end,
+    observe_property = function() end,
+    get_osd_size = function() return width, height end,
+    add_timeout = function(seconds, callback)
+        local timer = { seconds = seconds, callback = callback, killed = false }
+        function timer:kill() self.killed = true end
+        timers[#timers + 1] = timer
+        return timer
+    end,
+}
+
+dofile("scripts/mpv-media-keys.lua")
+
+local status = overlays[3]
+local show = messages["240mp-vcr-status"]
+assert(status and show and events["file-loaded"])
+
+events["file-loaded"]()
+assert(status.data:find("TRACKING", 1, true) and status.updates == 1)
+assert(timers[#timers].seconds == 10)
+
+local trackingTimer = timers[#timers]
+show("LOAD")
+assert(trackingTimer.killed and status.data:find("LOAD", 1, true))
+assert(timers[#timers].seconds == 3)
+
+local loadTimer = timers[#timers]
+show("EJECT")
+assert(loadTimer.killed and status.data:find("EJECT", 1, true))
+local ejectTimer = timers[#timers]
+show("INVALID")
+assert(not ejectTimer.killed and status.data:find("EJECT", 1, true))
+ejectTimer.callback()
+assert(status.removed == 1)
+
+width, height = 0, 0
+show("LOAD")
+local retry = timers[#timers]
+assert(retry.seconds == 0.1)
+width, height = 640, 480
+retry.callback()
+assert(status.data:find("LOAD", 1, true) and status.res_x == 640 and status.res_y == 480)
+assert(timers[#timers].seconds == 3)
+
+print("mpv VCR OSD tests passed")

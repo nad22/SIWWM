@@ -43,6 +43,7 @@ public:
     bool remoteAvailable() const { return m_remoteAvailable; }
     bool loadSwitchActive() const { return m_loadSwitchActive; }
     bool loadEndstopActive() const { return m_loadEndstopActive; }
+    void recordActivity();
 
     Q_INVOKABLE void setPlaybackState(const QString &state,
                                       int positionSeconds,
@@ -61,6 +62,7 @@ public:
 signals:
     void stateChanged();
     void actionRequested(const QString &action);
+    void osdRequested(const QString &text);
 
 private slots:
     void pollHardware();

@@ -632,11 +632,7 @@ void VcrHardwareController::pollHardware() {
         if (pressed != button.stable && now - button.lastChangeMs >= button.debounceMs) {
             button.stable = pressed;
             if (pressed) {
-                m_lastDisplayActivityMs = now;
-                if (m_displayDimmed) {
-                    m_displayDimmed = false;
-                    applyDisplayBrightness(m_displayBrightness);
-                }
+                recordActivity();
                 qInfo("[vcr.gpio] stable pressed name=%s bcm=%d event=%s",
                       qPrintable(button.name), button.pin,
                       qPrintable(button.event));
@@ -763,16 +759,25 @@ void VcrHardwareController::initDisplay() {
                 }
             }
             if (brightness >= 0) {
-                const unsigned char data[] = {0x00, 0x81, static_cast<unsigned char>(brightness)};
-                if (!writePacket(data, sizeof(data)))
+                const unsigned char command[] = {0x00, 0x81};
+                const unsigned char value[] = {0x00, static_cast<unsigned char>(brightness)};
+                if (!writePacket(command, sizeof(command)) || !writePacket(value, sizeof(value)))
                     break;
+                qInfo("[vcr.display] brightness applied=%d", brightness);
             }
-            for (int page = 0; page < 8 && !frame.empty(); ++page) {
-                const unsigned char prefix[] = {0x00, static_cast<unsigned char>(0xB0 + page), 0x00, 0x10};
+            if (!frame.empty()) {
+                const unsigned char commands[] = {0x21, 0x00, 127, 0x22, 0x00, 7};
+                for (unsigned char command : commands) {
+                    const unsigned char data[] = {0x00, command};
+                    if (!writePacket(data, sizeof(data)))
+                        break;
+                }
+            }
+            for (int page = 0; page < 8 && !frame.empty() && !io->failed; ++page) {
                 unsigned char packet[129];
                 packet[0] = 0x40;
                 std::memcpy(packet + 1, frame.data() + page * 128, 128);
-                if (!writePacket(prefix, sizeof(prefix)) || !writePacket(packet, sizeof(packet)))
+                if (!writePacket(packet, sizeof(packet)))
                     break;
             }
             if (io->failed)
@@ -1003,13 +1008,12 @@ void VcrHardwareController::renderDisplay() {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_trackingUntilMs > now)
         drawText(1, 0, "TRACKING");
-    if (m_cassetteStatusUntilMs > now)
-        drawText(98, 0, m_cassetteStatus);
     const QString playbackLabel = m_playbackState.compare("STOP", Qt::CaseInsensitive) == 0
         ? QStringLiteral("STOP")
         : (m_playbackState.contains("PAUSE", Qt::CaseInsensitive)
             ? QStringLiteral("PAUSE") : QStringLiteral("PLAY"));
-    drawText(playbackLabel == "PAUSE" ? 103 : 108, 0, playbackLabel);
+    const QString rightLabel = m_cassetteStatusUntilMs > now ? m_cassetteStatus : playbackLabel;
+    drawText(128 - rightLabel.size() * 4, 0, rightLabel);
 
     QString status = m_playbackState;
     if (m_servoSequence == ServoSequence::Eject) status = "EJECT";
@@ -1062,6 +1066,7 @@ void VcrHardwareController::setPlaybackState(const QString &state,
     if (!wasPlaying && isPlaying) {
         m_trackingUntilMs = QDateTime::currentMSecsSinceEpoch() + 10000;
         qInfo("[vcr.display] TRACKING indicator active for playback start");
+        emit osdRequested(QStringLiteral("TRACKING"));
         m_displayClockMode = false;
     } else if (state.compare("STOP", Qt::CaseInsensitive) == 0) {
         m_displayClockMode = true;
@@ -1085,6 +1090,15 @@ void VcrHardwareController::toggleDisplayClock() {
     m_displayClockMode = !m_displayClockMode;
     qInfo("[vcr.display] clock mode=%s", m_displayClockMode ? "on" : "off");
     renderDisplay();
+}
+
+void VcrHardwareController::recordActivity() {
+    m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();
+    if (m_displayDimmed) {
+        m_displayDimmed = false;
+        applyDisplayBrightness(m_displayBrightness);
+        qInfo("[vcr.display] restored brightness after activity");
+    }
 }
 
 void VcrHardwareController::applyDisplayBrightness(int value) {
@@ -1117,6 +1131,10 @@ void VcrHardwareController::updateDisplayMaintenance() {
         m_displayStallLogged = false;
     }
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_cassetteStatusUntilMs > 0 && now >= m_cassetteStatusUntilMs) {
+        m_cassetteStatusUntilMs = 0;
+        renderDisplay();
+    }
     if (m_displayClockMode)
         renderDisplay();
     if (m_displayDimTimeoutMin > 0 && !m_displayDimmed &&
@@ -1507,6 +1525,7 @@ void VcrHardwareController::triggerLoad() {
         renderDisplay();
         return;
     }
+    emit osdRequested(QStringLiteral("LOAD"));
     renderDisplay();
 }
 
@@ -1533,6 +1552,7 @@ void VcrHardwareController::triggerEject() {
     m_servoStartedMs = QDateTime::currentMSecsSinceEpoch();
     m_servoPhaseMs = m_servoStartedMs;
     m_servoPhase = 0;
+    emit osdRequested(QStringLiteral("EJECT"));
     emit actionRequested("EJECT_STARTED");
     renderDisplay();
 }
@@ -1655,6 +1675,7 @@ void VcrHardwareController::readRemoteSocket() {
             m_remoteRxBuffer.remove(0, pos + 1);
             if (event.isEmpty() || event == "HEARTBEAT")
                 continue;
+            recordActivity();
             qInfo("[vcr.remote] event=%s", qPrintable(event));
             if (event == "PLAY") event = "PLAY_PAUSE";
             if (event == "CHAPTER_NEXT") event = "NEXT";

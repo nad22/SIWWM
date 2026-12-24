@@ -55,6 +55,7 @@ public:
     Q_INVOKABLE void shuttle(int direction, double baseSpeed, double stepSpeed);
     Q_INVOKABLE void stopShuttle();
     Q_INVOKABLE void showTransport(const QString &text);
+    void showVcrStatus(const QString &text);
     bool shuttling() const { return m_shuttleDir != 0; }
     Q_INVOKABLE void sendKey(const QString &key);
     Q_INVOKABLE void showOsdSkipPrompt();

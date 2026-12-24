@@ -242,6 +242,8 @@ int main(int argc, char *argv[]) {
     }
     IdleTracker         idleTracker(60);   // disabled until Main.qml applies the saved setting
     UpdateManager       updateManager(appRoot, dataRoot);
+    QObject::connect(&idleTracker, &IdleTracker::activityDetected,
+                     &vcrHardware, &VcrHardwareController::recordActivity);
 
     // Playback follows the UI's display: mpv gets a --fs-screen* arg derived
     // from this on macOS / desktop Linux (no-op at index 0 and on headless).
@@ -251,6 +253,8 @@ int main(int argc, char *argv[]) {
     // gamepad actions bypass QML and drive mpv directly over IPC.
     QObject::connect(&inputManager, &InputManager::mpvKeyRequested,
                      &mpvController, &MpvController::sendKey);
+    QObject::connect(&inputManager, &InputManager::mpvKeyRequested,
+                     &vcrHardware, &VcrHardwareController::recordActivity);
 
     QObject::connect(&mpvController, &MpvController::positionChanged,
                      &vcrHardware, [&vcrHardware, &mpvController](int position) {
@@ -268,6 +272,9 @@ int main(int argc, char *argv[]) {
                      &vcrHardware, [&vcrHardware](int, int, const QString &) {
                          vcrHardware.setPlaybackState("STOP", 0, 0, QStringLiteral("SIWWM"));
                      });
+
+    QObject::connect(&vcrHardware, &VcrHardwareController::osdRequested,
+                     &mpvController, &MpvController::showVcrStatus);
 
     QObject::connect(&vcrHardware, &VcrHardwareController::actionRequested,
                      &mpvController, [&inputManager, &mpvController, &appCore, &vcrHardware](const QString &action) {

@@ -28,6 +28,8 @@ FocusScope {
 
     // Header
     AppBar {
+        title: "Sinnlos im Weltall Watching Machine"
+        titleCapitalization: Font.MixedCase
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.topMargin: root.sh * 0.125 //60

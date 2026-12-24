@@ -160,6 +160,45 @@ mp.register_script_message("240mp-transport", function(text, sticky)
     show_transport(text, sticky == "1")
 end)
 
+local vcr_status_overlay = mp.create_osd_overlay("ass-events")
+local vcr_status_timer = nil
+local vcr_status_retry = nil
+
+local function show_vcr_status(text, attempts)
+    local ww, wh = mp.get_osd_size()
+    if ww == 0 or wh == 0 then
+        if attempts > 0 then
+            vcr_status_retry = mp.add_timeout(0.1, function()
+                vcr_status_retry = nil
+                show_vcr_status(text, attempts - 1)
+            end)
+        end
+        return
+    end
+    vcr_status_overlay.res_x = ww
+    vcr_status_overlay.res_y = wh
+    vcr_status_overlay.data = string.format(
+        "{\\an7\\pos(%d,%d)\\fnVCR OSD Mono\\fs%d\\1c&HFFFFFF&\\3c&H000000&\\bord2\\shad0}%s",
+        math.floor(ww * 0.04), math.floor(wh * 0.05), math.floor(wh * 0.06), text)
+    vcr_status_overlay:update()
+    vcr_status_timer = mp.add_timeout(text == "TRACKING" and 10 or 3, function()
+        vcr_status_overlay:remove()
+        vcr_status_timer = nil
+    end)
+end
+
+local function request_vcr_status(text)
+    if text ~= "LOAD" and text ~= "EJECT" and text ~= "TRACKING" then return end
+    if vcr_status_timer then vcr_status_timer:kill(); vcr_status_timer = nil end
+    if vcr_status_retry then vcr_status_retry:kill(); vcr_status_retry = nil end
+    show_vcr_status(text, 20)
+end
+
+mp.register_script_message("240mp-vcr-status", request_vcr_status)
+mp.register_event("file-loaded", function()
+    request_vcr_status("TRACKING")
+end)
+
 -- Pause is reported by mpv itself, so every pause source is labelled the same way.
 mp.observe_property("pause", "bool", function(_, paused)
     if shuttle_active or paused == nil then return end

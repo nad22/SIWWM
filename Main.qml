@@ -208,6 +208,36 @@ Window {
 
     // --- SCREEN SAVER STATE ---
     property bool screenSaverActive: false
+    property string vcrOsdText: ""
+
+    Connections {
+        target: vcrHardware
+        function onOsdRequested(text) {
+            root.vcrOsdText = text
+            vcrOsdTimer.interval = text === "TRACKING" ? 10000 : 3000
+            vcrOsdTimer.restart()
+        }
+    }
+
+    Timer {
+        id: vcrOsdTimer
+        onTriggered: root.vcrOsdText = ""
+    }
+
+    Text {
+        text: root.vcrOsdText
+        visible: text !== ""
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.leftMargin: root.sw * 0.04
+        anchors.topMargin: root.sh * 0.05
+        z: 1000
+        font.family: root.globalFont
+        font.pixelSize: root.sh * 0.06
+        color: "white"
+        style: Text.Outline
+        styleColor: "black"
+    }
 
     // Playback counts as user activity even when no key started it (an NFC
     // card tap launches mpv directly). If the saver was showing at launch,

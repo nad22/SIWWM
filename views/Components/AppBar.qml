@@ -7,6 +7,7 @@ Row {
     // Custom Properties
     property url iconSource: "../../assets/images/logo.svg"
     property string title: "240-MP"
+    property int titleCapitalization: Font.AllUppercase
     property string subtitle: ""
 
     // Fits the standard screen gutter — 80px (root.sw * 0.125) on each side.
@@ -38,9 +39,12 @@ Row {
         text: appBar.title
         color: root.primaryColor
         font.family: root.globalFont
-        font.capitalization: Font.AllUppercase
+        font.capitalization: appBar.titleCapitalization
         anchors.verticalCenter: parent.verticalCenter
         font.pixelSize: root.sh * 0.05 //24
+        width: Math.min(implicitWidth, Math.max(0, appBar.width - x))
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 1
     }
 
     Rectangle {

@@ -79,6 +79,10 @@ if [ -n "$CONFIG_TXT" ]; then
     if ! grep -qE '^dtoverlay=gpio-shutdown,gpio_pin=11,active_low=1,gpio_pull=up,debounce=100([[:space:]]|$)' "$CONFIG_TXT"; then
         echo 'dtoverlay=gpio-shutdown,gpio_pin=11,active_low=1,gpio_pull=up,debounce=100' | sudo tee -a "$CONFIG_TXT" > /dev/null
     fi
+    if [ "$(tail -n 4 "$CONFIG_TXT")" != "$(printf '[all]\ndtoverlay=\n# SIWWM: reserve hardware PWM for servos\ndtparam=audio=off')" ]; then
+        printf '\n[all]\ndtoverlay=\n# SIWWM: reserve hardware PWM for servos\ndtparam=audio=off\n' \
+            | sudo tee -a "$CONFIG_TXT" > /dev/null
+    fi
     echo "Hardware overlays added; a reboot is required."
 else
     echo "Warning: could not find /boot/firmware/config.txt or /boot/config.txt"

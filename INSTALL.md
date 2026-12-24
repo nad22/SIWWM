@@ -54,7 +54,7 @@ sudo reboot
     auto_initramfs=1
     disable_splash=1
     disable_overscan=1
-    dtparam=audio=on
+    dtparam=audio=off
 
     # Composite
     enable_tvout=1
@@ -115,6 +115,7 @@ sudo reboot
     auto_initramfs=1
     disable_splash=1
     disable_overscan=1
+    dtparam=audio=off
 
     # HDMI
     display_auto_detect=1
@@ -198,6 +199,16 @@ sudo reboot
 At this point you can type `siwwm` at any time to start up the app. The SIWWM launcher starts the compatible `240mp` binary internally.
 
 ### Hardware aktivieren
+
+Die Servoausgänge GPIO12 und GPIO13 und die analoge Onboard-Audioausgabe nutzen dieselben PWM-Kanäle. Der Installer deaktiviert daher Onboard-Audio; HDMI-Audio bleibt verfügbar. Für Composite-Video ist eine separate Audioausgabe erforderlich.
+
+Bei einer bestehenden Installation wird die Boot-Konfiguration durch ein App-Update nicht geändert. Für HDMI-Audio am Ende von `/boot/firmware/config.txt` ergänzen und anschließend neu starten:
+
+```text
+[all]
+dtoverlay=
+dtparam=audio=off
+```
 
 After the first reboot, activate the installed VCR hardware:
 
