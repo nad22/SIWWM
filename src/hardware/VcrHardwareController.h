@@ -53,7 +53,8 @@ public:
                                       int positionSeconds,
                                       int durationSeconds,
                                       const QString &title,
-                                      bool showTracking = true);
+                                      bool showTracking = true,
+                                      bool tvMode = false);
     Q_INVOKABLE void setTapeLoaded(const QString &name);
     Q_INVOKABLE void clearTapeLoaded();
     void setShuttleDirection(int direction);
@@ -202,6 +203,7 @@ private:
     qint64 m_lastRemoteReconnectMs = 0;
 
     QString m_playbackState = "STOP";
+    bool m_tvMode = false;
     int m_positionSeconds = 0;
     int m_durationSeconds = 0;
     QString m_title = "SIWWM";

@@ -271,14 +271,16 @@ int main(int argc, char *argv[]) {
                          vcrHardware.setPlaybackState("PLAY", position / 1000,
                                                       mpvController.duration() / 1000,
                                                       QStringLiteral("SIWWM"),
-                                                      !mpvController.isTvMode());
+                                                      !mpvController.isTvMode(),
+                                                      mpvController.isTvMode());
                      });
     QObject::connect(&mpvController, &MpvController::durationChanged,
                      &vcrHardware, [&vcrHardware, &mpvController](int duration) {
                          vcrHardware.setPlaybackState("PLAY", mpvController.position() / 1000,
                                                       duration / 1000,
                                                       QStringLiteral("SIWWM"),
-                                                      !mpvController.isTvMode());
+                                                      !mpvController.isTvMode(),
+                                                      mpvController.isTvMode());
                      });
     QObject::connect(&mpvController, &MpvController::playbackEnded,
                      &vcrHardware, [&vcrHardware](int position, int duration, const QString &) {

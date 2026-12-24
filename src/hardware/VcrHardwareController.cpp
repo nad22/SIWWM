@@ -1025,7 +1025,9 @@ void VcrHardwareController::renderDisplay() {
     }
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (m_trackingUntilMs > now)
+    if (m_tvMode)
+        drawText(1, 0, "TV - ORF 1");
+    else if (m_trackingUntilMs > now)
         drawText(1, 0, "TRACKING");
     if (m_cassetteStatusUntilMs > now &&
         m_cassetteStatus.compare("EJECT", Qt::CaseInsensitive) != 0)
@@ -1115,10 +1117,13 @@ void VcrHardwareController::setPlaybackState(const QString &state,
                                              int positionSeconds,
                                              int durationSeconds,
                                              const QString &title,
-                                             bool showTracking) {
+                                             bool showTracking,
+                                             bool tvMode) {
+    const bool isTvPlayback = tvMode && state.compare("STOP", Qt::CaseInsensitive) != 0;
     if (m_playbackState == state &&
         m_positionSeconds == std::max(0, positionSeconds) &&
         m_durationSeconds == std::max(0, durationSeconds) &&
+        m_tvMode == isTvPlayback &&
         (title.isEmpty() || m_title == title))
         return;
 
@@ -1145,6 +1150,7 @@ void VcrHardwareController::setPlaybackState(const QString &state,
         }
     }
     m_playbackState = state;
+    m_tvMode = isTvPlayback;
     if (state.compare("STOP", Qt::CaseInsensitive) == 0) {
         m_playbackPaused = false;
         m_vuLeft = 0.0;
