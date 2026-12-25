@@ -13,6 +13,7 @@
 #include <QThread>
 #include <QDateTime>
 #include <QDebug>
+#include <QtEndian>
 
 #include <cmath>
 #include <atomic>
