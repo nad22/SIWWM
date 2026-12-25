@@ -1,5 +1,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQuickWindow>
+#include <QProcess>
 #include <QQmlContext>
 #include <QUrl>
 #include <QDir>
@@ -393,6 +395,19 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty()) {
         qCritical("[main] QML engine failed to load Main.qml");
         return 1;
+    }
+
+    if (QQuickWindow *rootWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().first())) {
+        QObject::connect(rootWindow, &QQuickWindow::afterRendering, &app, []() {
+#ifdef Q_OS_LINUX
+            static bool splashQuitStarted = false;
+            if (splashQuitStarted)
+                return;
+            splashQuitStarted = true;
+            QProcess::startDetached(QStringLiteral("/usr/bin/plymouth"),
+                                    {QStringLiteral("quit")});
+#endif
+        }, Qt::QueuedConnection);
     }
 
     // Gamepad key events are posted straight to the root window so they reach

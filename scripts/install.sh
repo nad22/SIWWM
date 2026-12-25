@@ -537,8 +537,6 @@ After=multi-user.target sound.target
 Type=simple
 User=${SERVICE_USER}
 SupplementaryGroups=tty video input i2c gpio dialout bluetooth
-ExecStartPre=+-/usr/sbin/plymouthd --mode=boot --tty=tty1
-ExecStartPre=+-/usr/bin/plymouth --show-splash
 AmbientCapabilities=CAP_SYS_TTY_CONFIG
 Environment=QT_QPA_PLATFORM=eglfs
 Environment=QT_QPA_EGLFS_ALWAYS_SET_MODE=1
@@ -547,7 +545,6 @@ Environment=QML2_IMPORT_PATH=/usr/lib/aarch64-linux-gnu/qt6/qml
 Environment=MP240_AUTOSTART=1
 ExecStartPre=+-/usr/bin/systemctl stop siwwm-terminal.service
 ExecStart=${LAUNCHER}
-ExecStartPost=/bin/sh -c 'sleep 3; /usr/bin/plymouth quit || true'
 Restart=on-failure
 RestartSec=5s
 RestartPreventExitStatus=10 12 13
