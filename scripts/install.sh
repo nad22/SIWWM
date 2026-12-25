@@ -70,6 +70,12 @@ if [ -n "$CONFIG_TXT" ]; then
     if ! grep -qE '^dtparam=i2c_arm=on([[:space:]]|$)' "$CONFIG_TXT"; then
         echo 'dtparam=i2c_arm=on' | sudo tee -a "$CONFIG_TXT" > /dev/null
     fi
+    if ! grep -qE '^dtoverlay=hifiberry-dac([[:space:]]|$)' "$CONFIG_TXT"; then
+        echo 'dtoverlay=hifiberry-dac' | sudo tee -a "$CONFIG_TXT" > /dev/null
+    fi
+    if ! grep -qE '^dtoverlay=i2s-mmap([[:space:]]|$)' "$CONFIG_TXT"; then
+        echo 'dtoverlay=i2s-mmap' | sudo tee -a "$CONFIG_TXT" > /dev/null
+    fi
     if ! grep -qE '^dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4([[:space:]]|$)' "$CONFIG_TXT"; then
         echo 'dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4' | sudo tee -a "$CONFIG_TXT" > /dev/null
     fi

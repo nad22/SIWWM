@@ -285,7 +285,9 @@ int main(int argc, char *argv[]) {
                                                       mpvController.isTvMode());
                      });
     QObject::connect(&mpvController, &MpvController::playbackEnded,
-                     &vcrHardware, [&vcrHardware](int position, int duration, const QString &) {
+                     &vcrHardware, [&vcrHardware, &mpvController](int position, int duration, const QString &reason) {
+                         if (mpvController.isDvdMenuMode())
+                             return;
                          vcrHardware.setPlaybackState("STOP", position / 1000, duration / 1000,
                                                      QStringLiteral("SIWWM"));
                      });

@@ -271,7 +271,7 @@ Window {
             idleTracker.mpvActive = false
             idleTracker.resetActivity()
             root.dismissScreenSaver()
-            if (reason === "stopped") {
+            if (reason === "stopped" || reason === "failed") {
                 root.appNavStack = []
                 root.appCurrentParams = {}
                 moduleLoader.setSource("views/ModuleList.qml", {})

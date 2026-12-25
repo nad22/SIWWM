@@ -1238,6 +1238,13 @@ void VcrHardwareController::playEffect(const QString &event) {
 
     QByteArray wav = file.readAll();
     file.close();
+    if (wav.startsWith("RIFF") && wav.size() >= 44) {
+        const quint16 format = qFromLittleEndian<quint16>(reinterpret_cast<const uchar *>(wav.constData() + 20));
+        const quint16 channels = qFromLittleEndian<quint16>(reinterpret_cast<const uchar *>(wav.constData() + 22));
+        if (format != 1 || channels < 1)
+            qWarning("[vcr.sound] unsupported WAV format=%u channels=%u", format, channels);
+    }
+
     if (m_soundsVolume < 100) {
         const int dataIndex = wav.indexOf("data");
         if (dataIndex >= 0 && dataIndex + 8 <= wav.size()) {

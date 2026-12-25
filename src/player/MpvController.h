@@ -27,6 +27,7 @@ public:
     int playlistPos() const { return m_playlistPos; }
     bool isTvMode() const { return m_tvMode; }
     bool isPaused() const { return m_paused; }
+    bool isDvdMenuMode() const { return m_dvdMenuMode; }
 
     Q_INVOKABLE void loadAndPlay(const QString &url, float startSeconds,
                                   int audioTrack, int subTrack,
@@ -166,6 +167,7 @@ private:
     int           m_playlistPos  = -1;
     bool          m_headlessMode = false;
     bool          m_tvMode = false;
+    bool          m_dvdMenuMode = false;
     bool          m_tvRandomStartApplied = false;
     int           m_displayIndex = 0;   // see setTargetDisplay()
     QString       m_displayScreenName;

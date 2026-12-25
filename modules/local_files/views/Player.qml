@@ -128,6 +128,8 @@ FocusScope {
                 else if (pos > 5000)
                     localFilesBackend.savePosition(filePath, pos, -1)
             }
+            if (isIso(filePath))
+                return
             goBack()
         }
     }
