@@ -119,6 +119,28 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
                                  const QStringList &titles) {
     m_tvMode = oscMode == QStringLiteral("tv");
     m_dvdMenuMode = url.startsWith(QStringLiteral("dvd://"), Qt::CaseInsensitive);
+
+    if (m_dvdMenuMode) {
+        QFile input(m_inputConfPath);
+        if (input.open(QFile::WriteOnly | QFile::Text)) {
+            input.write("ESC quit\n");
+            input.write("BS quit\n");
+            input.write("UP dvdnav up\n");
+            input.write("DOWN dvdnav down\n");
+            input.write("LEFT dvdnav left\n");
+            input.write("RIGHT dvdnav right\n");
+            input.write("ENTER dvdnav select\n");
+            input.close();
+        }
+    } else {
+        QFile input(m_inputConfPath);
+        if (input.open(QFile::WriteOnly | QFile::Text)) {
+            input.write("ESC quit\n");
+            input.write("BS quit\n");
+            input.write("ENTER cycle pause\n");
+            input.close();
+        }
+    }
     m_tvRandomStartApplied = false;
     m_tapeLaunch = TapeLaunch{
         url, audioTrack, subTrack, subFiles, subLangs, loop, playlistStart,
@@ -840,6 +862,11 @@ MpvController::VideoProfile MpvController::detectVideoProfile() const {
 }
 
 void MpvController::appendVideoArgs(QStringList &args) const {
+    if (m_dvdMenuMode) {
+        args << "--vo=drm" << "--hwdec=no" << "--video-sync=audio" << "--framedrop=no";
+        return;
+    }
+
     // App-level "mpv_video_args" override replaces the auto-detected vo/hwdec
     // flags verbatim. Read here (not cached) so edits to config.json take effect
     // on the next playback without a rebuild — handy for per-device HW tuning.

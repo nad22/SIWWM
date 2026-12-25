@@ -129,8 +129,21 @@ mp.add_forced_key_binding("STOP",      "mk-stop",      function() mp.command("qu
 
 mp.add_forced_key_binding("FORWARD", "mk-forward", function() seek_with_menu("no-osd seek " .. SEEK_FORWARD) end)
 mp.add_forced_key_binding("REWIND",  "mk-rewind",  function() seek_with_menu("no-osd seek -" .. SEEK_BACK) end)
-mp.add_forced_key_binding("RIGHT", "mk-seek-right-10", function() seek_with_menu("no-osd seek 10") end)
-mp.add_forced_key_binding("LEFT", "mk-seek-left-10", function() seek_with_menu("no-osd seek -10") end)
+mp.add_forced_key_binding("RIGHT", "mk-seek-right-10", function()
+    if mp.get_property("path", ""):match("^dvd://") then mp.commandv("dvdnav", "right") else seek_with_menu("no-osd seek 10") end
+end)
+mp.add_forced_key_binding("LEFT", "mk-seek-left-10", function()
+    if mp.get_property("path", ""):match("^dvd://") then mp.commandv("dvdnav", "left") else seek_with_menu("no-osd seek -10") end
+end)
+mp.add_forced_key_binding("UP", "mk-dvd-up", function()
+    if mp.get_property("path", ""):match("^dvd://") then mp.commandv("dvdnav", "up") end
+end)
+mp.add_forced_key_binding("DOWN", "mk-dvd-down", function()
+    if mp.get_property("path", ""):match("^dvd://") then mp.commandv("dvdnav", "down") end
+end)
+mp.add_forced_key_binding("ENTER", "mk-dvd-enter", function()
+    if mp.get_property("path", ""):match("^dvd://") then mp.commandv("dvdnav", "select") else mp.command("cycle pause") end
+end)
 
 mp.add_forced_key_binding("NEXT", "mk-next", function() seek_with_menu("no-osd add chapter 1") end)
 mp.add_forced_key_binding("PREV", "mk-prev", function() seek_with_menu("no-osd add chapter -1") end)
