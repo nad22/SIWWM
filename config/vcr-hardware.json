@@ -62,6 +62,11 @@
       "servo1_max_run_sec": 10.0
     }
   },
+  "sounds": {
+    "enabled": true,
+    "volume": 100,
+    "device": "plughw:CARD=sndrpihifiberry,DEV=0"
+  },
   "remote": {
     "enabled": true,
     "name": "VCR_REMOTE",

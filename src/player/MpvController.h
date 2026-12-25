@@ -26,6 +26,7 @@ public:
     int duration()    const { return m_duration;    }
     int playlistPos() const { return m_playlistPos; }
     bool isTvMode() const { return m_tvMode; }
+    bool isPaused() const { return m_paused; }
 
     Q_INVOKABLE void loadAndPlay(const QString &url, float startSeconds,
                                   int audioTrack, int subTrack,

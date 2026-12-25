@@ -37,6 +37,8 @@ fi
 echo "Installing runtime dependencies..."
 sudo apt-get update -qq
 sudo apt-get install -y \
+    plymouth \
+    plymouth-themes \
     libqt6quick6 \
     libqt6qml6 \
     libqt6opengl6 \
@@ -52,6 +54,7 @@ sudo apt-get install -y \
     bluez \
     i2c-tools \
     gpiod \
+    alsa-utils \
     mpv
 
 # ── Raspberry Pi hardware overlays ────────────────────────────────────────────
@@ -86,6 +89,27 @@ if [ -n "$CONFIG_TXT" ]; then
     echo "Hardware overlays added; a reboot is required."
 else
     echo "Warning: could not find /boot/firmware/config.txt or /boot/config.txt"
+fi
+
+# ── Boot: keep Plymouth visible and suppress kernel text ──────────────────────
+CMDLINE_FILE=""
+for candidate in /boot/firmware/cmdline.txt /boot/cmdline.txt; do
+    if [ -f "$candidate" ]; then
+        CMDLINE_FILE="$candidate"
+        break
+    fi
+done
+if [ -n "$CMDLINE_FILE" ]; then
+    cmdline=$(cat "$CMDLINE_FILE")
+    for arg in quiet splash plymouth.ignore-serial-consoles; do
+        if [[ " $cmdline " != *" $arg "* ]]; then
+            cmdline="$cmdline $arg"
+        fi
+    done
+    printf '%s\n' "$cmdline" | sudo tee "$CMDLINE_FILE" > /dev/null
+    echo "Boot console configured for Plymouth splash"
+else
+    echo "Warning: could not find /boot/firmware/cmdline.txt or /boot/cmdline.txt"
 fi
 
 # ── udev rule: allow tty group to open /dev/tty0 for VT switching ─────────────
@@ -335,6 +359,37 @@ sudo tar -xzf "${TMP_DIR}/${TARBALL}" \
 # Owned by the running user so the launcher can swap in staged in-app updates.
 sudo chown -R "${OWNER_USER}:" "${INSTALL_DIR}"
 
+# ── Boot splash: testbild.png during OS startup ──────────────────────────────
+if [ -f "${INSTALL_DIR}/share/240mp/assets/images/testbild.png" ]; then
+    SPLASH_THEME_DIR="/usr/share/plymouth/themes/siwwm"
+    sudo mkdir -p "$SPLASH_THEME_DIR"
+    sudo install -m 0644 "${INSTALL_DIR}/share/240mp/assets/images/testbild.png" "$SPLASH_THEME_DIR/testbild.png"
+    sudo tee "$SPLASH_THEME_DIR/siwwm.script" > /dev/null << 'PLYMOUTH_SCRIPT'
+Plymouth.set_mode("boot");
+
+screen_width = Window.GetWidth();
+screen_height = Window.GetHeight();
+image = Image("testbild.png");
+scaled = image.Scale(screen_width, screen_height);
+sprite = Sprite(scaled);
+sprite.SetPosition(0, 0);
+PLYMOUTH_SCRIPT
+    sudo tee "$SPLASH_THEME_DIR/siwwm.plymouth" > /dev/null << 'PLYMOUTH_THEME'
+[Plymouth Theme]
+Name=SIWWM
+Description=SIWWM Testbild Boot Splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/siwwm
+ScriptFile=/usr/share/plymouth/themes/siwwm/siwwm.script
+PLYMOUTH_THEME
+    sudo plymouth-set-default-theme -R siwwm || true
+    echo "Boot splash configured with testbild.png"
+else
+    echo "Warning: boot splash image not found in the installed assets"
+fi
+
 # ── Create launcher ────────────────────────────────────────────────────────────
 echo "Creating launcher at ${LAUNCHER}..."
 sudo tee "${LAUNCHER}" > /dev/null << 'LAUNCHER_SCRIPT'
@@ -482,6 +537,8 @@ After=multi-user.target sound.target
 Type=simple
 User=${SERVICE_USER}
 SupplementaryGroups=tty video input i2c gpio dialout bluetooth
+ExecStartPre=+-/usr/sbin/plymouthd --mode=boot --tty=tty1
+ExecStartPre=+-/usr/bin/plymouth --show-splash
 AmbientCapabilities=CAP_SYS_TTY_CONFIG
 Environment=QT_QPA_PLATFORM=eglfs
 Environment=QT_QPA_EGLFS_ALWAYS_SET_MODE=1
@@ -490,6 +547,7 @@ Environment=QML2_IMPORT_PATH=/usr/lib/aarch64-linux-gnu/qt6/qml
 Environment=MP240_AUTOSTART=1
 ExecStartPre=+-/usr/bin/systemctl stop siwwm-terminal.service
 ExecStart=${LAUNCHER}
+ExecStartPost=/bin/sh -c 'sleep 3; /usr/bin/plymouth quit || true'
 Restart=on-failure
 RestartSec=5s
 RestartPreventExitStatus=10 12 13

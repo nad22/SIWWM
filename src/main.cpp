@@ -305,6 +305,8 @@ int main(int argc, char *argv[]) {
                          } else if (event == "PREV") {
                              mpvController.seekRelative(-skipSeconds("skip_seconds", 30.0));
                          } else if (event == "STOP") {
+                             if (mpvController.duration() > 0)
+                                 vcrHardware.playEffect("stop");
                              mpvController.stopShuttle();
                              mpvController.showTransport("STOP");
                              QTimer::singleShot(400, &mpvController, [&mpvController] { mpvController.stop(); });
@@ -317,13 +319,19 @@ int main(int argc, char *argv[]) {
                          } else if (event == "EJECT_STARTED") {
                              mpvController.stop();
                          } else if (event == "PLAY" || event == "PLAY_PAUSE" || event == "PLAYPAUSE" || event == "PAUSE") {
+                             if (mpvController.isPaused())
+                                 vcrHardware.playEffect("play");
                              if (mpvController.shuttling())
                                  mpvController.stopShuttle();
                              else if (!mpvController.replayStoppedTape())
                                  mpvController.sendKey("PLAYPAUSE");
                          } else if (event == "FF" || event == "FAST_FORWARD" || event == "FORWARD") {
+                             if (mpvController.duration() > 0)
+                                 vcrHardware.playEffect("ff");
                              mpvController.shuttle(1, skipSeconds("ff_seconds", 30.0), skipSeconds("spool_step", 5.0));
                          } else if (event == "RW" || event == "REWIND" || event == "FAST_REWIND") {
+                             if (mpvController.duration() > 0)
+                                 vcrHardware.playEffect("rewind");
                              mpvController.shuttle(-1, skipSeconds("rw_seconds", 30.0), skipSeconds("spool_step", 5.0));
                          } else if (event == "+10" || event == "10_PLUS" || event == "FORWARD_10" || event == "SEEK:+10") {
                              mpvController.sendKey("RIGHT");

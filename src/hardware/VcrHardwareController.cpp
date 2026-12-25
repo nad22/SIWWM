@@ -268,6 +268,10 @@ void VcrHardwareController::loadConfig() {
             m_displayConfig = root.value("display").toObject().toVariantMap();
             m_servosConfig = root.value("servos").toObject().toVariantMap();
             m_remoteConfig = root.value("remote").toObject().toVariantMap();
+            m_soundsConfig = root.value("sounds").toObject().toVariantMap();
+            m_soundsEnabled = m_soundsConfig.value("enabled", true).toBool();
+            m_soundsVolume = qBound(0, m_soundsConfig.value("volume", 100).toInt(), 100);
+            m_soundsDevice = m_soundsConfig.value("device", "plughw:CARD=sndrpihifiberry,DEV=0").toString();
             qInfo("[vcr.hardware] config loaded: %s", qPrintable(path));
             return;
         }
@@ -284,6 +288,10 @@ void VcrHardwareController::loadConfig() {
     m_displayConfig = {{"enabled", true}, {"bus", 1}, {"address", "0x3C"}};
     m_servosConfig = {{"enabled", true}, {"pwm_chip", "pwmchip0"}};
     m_remoteConfig = {{"enabled", true}, {"name", "VCR_REMOTE"}, {"channel", 1}};
+    m_soundsConfig = {{"enabled", true}, {"volume", 100}, {"device", "plughw:CARD=sndrpihifiberry,DEV=0"}};
+    m_soundsEnabled = true;
+    m_soundsVolume = 100;
+    m_soundsDevice = "plughw:CARD=sndrpihifiberry,DEV=0";
 }
 
 bool VcrHardwareController::readSysfsValue(const QString &path, QString &value) const {
@@ -1208,6 +1216,70 @@ void VcrHardwareController::toggleDisplayClock() {
     renderDisplay();
 }
 
+void VcrHardwareController::playEffect(const QString &event) {
+    if (!m_soundsEnabled || m_soundsVolume <= 0)
+        return;
+
+    static const QHash<QString, QString> filenames = {
+        {"load", "Load.wav"}, {"eject", "Eject.wav"}, {"stop", "stop.wav"},
+        {"play", "play.wav"}, {"ff", "Ff.wav"}, {"rewind", "Rewind.wav"}
+    };
+    const QString fileName = filenames.value(event.toLower());
+    if (fileName.isEmpty())
+        return;
+
+    const QString path = m_appRoot + "/assets/sounds/" + fileName;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        qWarning("[vcr.sound] sound file missing: %s", qPrintable(path));
+        return;
+    }
+
+    QByteArray wav = file.readAll();
+    file.close();
+    if (m_soundsVolume < 100) {
+        const int dataIndex = wav.indexOf("data");
+        if (dataIndex >= 0 && dataIndex + 8 <= wav.size()) {
+            const int dataSize = qFromLittleEndian<quint32>(
+                reinterpret_cast<const uchar *>(wav.constData() + dataIndex + 4));
+            const int start = dataIndex + 8;
+            const int end = qMin(start + dataSize, wav.size());
+            for (int i = start; i + 1 < end; i += 2) {
+                const qint16 sample = qFromLittleEndian<qint16>(
+                    reinterpret_cast<const uchar *>(wav.constData() + i));
+                const qint16 scaled = static_cast<qint16>(
+                    qBound(-32768, sample * m_soundsVolume / 100, 32767));
+                qToLittleEndian(scaled, reinterpret_cast<uchar *>(wav.data() + i));
+            }
+        }
+    }
+
+    if (m_soundProcess) {
+        m_soundProcess->terminate();
+        m_soundProcess->deleteLater();
+        m_soundProcess = nullptr;
+    }
+
+    const QString aplay = QStandardPaths::findExecutable("aplay");
+    if (aplay.isEmpty()) {
+        qWarning("[vcr.sound] aplay not found");
+        return;
+    }
+
+    m_soundProcess = new QProcess(this);
+    connect(m_soundProcess, &QProcess::finished, this, [this]() {
+        if (m_soundProcess) {
+            m_soundProcess->deleteLater();
+            m_soundProcess = nullptr;
+        }
+    });
+    m_soundProcess->start(aplay, {"-q", "-D", m_soundsDevice, "-t", "wav", "-"});
+    if (m_soundProcess->waitForStarted(500)) {
+        m_soundProcess->write(wav);
+        m_soundProcess->closeWriteChannel();
+    }
+}
+
 void VcrHardwareController::recordActivity() {
     m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();
     if (m_displayDimmed) {
@@ -1482,6 +1554,7 @@ bool VcrHardwareController::saveHardwareConfig() {
 
     root["servos"] = QJsonObject::fromVariantMap(m_servosConfig);
     root["display"] = QJsonObject::fromVariantMap(m_displayConfig);
+    root["sounds"] = QJsonObject::fromVariantMap(m_soundsConfig);
 
     QFile output(configPath);
     if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -1499,7 +1572,9 @@ QVariantMap VcrHardwareController::getDisplaySettings() const {
         {"dim_timeout_min", m_displayDimTimeoutMin},
         {"pixel_shift_px", m_displayPixelShiftPx},
         {"clock_show_seconds", m_clockShowSeconds},
-        {"clock_colon_blink", m_clockColonBlink}
+        {"clock_colon_blink", m_clockColonBlink},
+        {"sound_enabled", m_soundsEnabled},
+        {"sound_volume", m_soundsVolume}
     };
 }
 
@@ -1528,6 +1603,12 @@ bool VcrHardwareController::setDisplaySetting(const QString &key, double value) 
         m_clockShowSeconds = qRound(value) != 0;
         m_displayConfig["clock_show_seconds"] = m_clockShowSeconds;
         renderDisplay();
+    } else if (key == "sound_enabled") {
+        m_soundsEnabled = qRound(value) != 0;
+        m_soundsConfig["enabled"] = m_soundsEnabled;
+    } else if (key == "sound_volume") {
+        m_soundsVolume = qBound(0, qRound(value), 100);
+        m_soundsConfig["volume"] = m_soundsVolume;
     } else if (key == "clock_colon_blink") {
         m_clockColonBlink = qRound(value) != 0;
         m_displayConfig["clock_colon_blink"] = m_clockColonBlink;
@@ -1654,6 +1735,7 @@ void VcrHardwareController::triggerLoad() {
         renderDisplay();
         return;
     }
+    playEffect("load");
     emit osdRequested(QStringLiteral("LOAD"));
     renderDisplay();
 }
@@ -1681,6 +1763,7 @@ void VcrHardwareController::triggerEject() {
         return;
     }
 
+    playEffect("eject");
     m_servoSequence = ServoSequence::Eject;
     m_cassetteStatus = "EJECT";
     m_cassetteStatusUntilMs = QDateTime::currentMSecsSinceEpoch() + 3000;

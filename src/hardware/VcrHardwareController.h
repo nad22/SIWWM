@@ -9,6 +9,8 @@
 #include <memory>
 #include <vector>
 
+class QProcess;
+
 class VcrHardwareController : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool available READ available NOTIFY stateChanged)
@@ -57,6 +59,7 @@ public:
                                       bool tvMode = false);
     Q_INVOKABLE void setTapeLoaded(const QString &name);
     Q_INVOKABLE void clearTapeLoaded();
+    Q_INVOKABLE void playEffect(const QString &event);
     void setShuttleDirection(int direction);
     void setPlaybackPaused(bool paused);
     Q_INVOKABLE void toggleDisplayClock();
@@ -129,6 +132,11 @@ private:
     QVariantMap m_displayConfig;
     QVariantMap m_servosConfig;
     QVariantMap m_remoteConfig;
+    QVariantMap m_soundsConfig;
+    bool m_soundsEnabled = true;
+    int m_soundsVolume = 100;
+    QString m_soundsDevice = "plughw:CARD=sndrpihifiberry,DEV=0";
+    QProcess *m_soundProcess = nullptr;
 
     QTimer m_pollTimer;
     QTimer m_remoteTimer;
