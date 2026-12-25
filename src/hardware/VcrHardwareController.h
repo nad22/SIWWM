@@ -135,6 +135,7 @@ private:
     QVariantMap m_soundsConfig;
     bool m_soundsEnabled = true;
     int m_soundsVolume = 100;
+    int m_ejectSoundDelayMs = 0;
     QString m_soundsDevice = "plughw:CARD=sndrpihifiberry,DEV=0";
     QProcess *m_soundProcess = nullptr;
 

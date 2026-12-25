@@ -272,6 +272,7 @@ void VcrHardwareController::loadConfig() {
             m_soundsConfig = root.value("sounds").toObject().toVariantMap();
             m_soundsEnabled = m_soundsConfig.value("enabled", true).toBool();
             m_soundsVolume = qBound(0, m_soundsConfig.value("volume", 100).toInt(), 100);
+            m_ejectSoundDelayMs = qBound(0, m_soundsConfig.value("eject_delay_ms", 0).toInt(), 5000);
             m_soundsDevice = m_soundsConfig.value("device", "plughw:CARD=sndrpihifiberry,DEV=0").toString();
             qInfo("[vcr.hardware] config loaded: %s", qPrintable(path));
             return;
@@ -289,7 +290,7 @@ void VcrHardwareController::loadConfig() {
     m_displayConfig = {{"enabled", true}, {"bus", 1}, {"address", "0x3C"}};
     m_servosConfig = {{"enabled", true}, {"pwm_chip", "pwmchip0"}};
     m_remoteConfig = {{"enabled", true}, {"name", "VCR_REMOTE"}, {"channel", 1}};
-    m_soundsConfig = {{"enabled", true}, {"volume", 100}, {"device", "plughw:CARD=sndrpihifiberry,DEV=0"}};
+    m_soundsConfig = {{"enabled", true}, {"volume", 100}, {"eject_delay_ms", 0}, {"device", "plughw:CARD=sndrpihifiberry,DEV=0"}};
     m_soundsEnabled = true;
     m_soundsVolume = 100;
     m_soundsDevice = "plughw:CARD=sndrpihifiberry,DEV=0";
@@ -1582,7 +1583,8 @@ QVariantMap VcrHardwareController::getDisplaySettings() const {
         {"clock_show_seconds", m_clockShowSeconds},
         {"clock_colon_blink", m_clockColonBlink},
         {"sound_enabled", m_soundsEnabled},
-        {"sound_volume", m_soundsVolume}
+        {"sound_volume", m_soundsVolume},
+        {"eject_sound_delay_ms", m_ejectSoundDelayMs}
     };
 }
 
@@ -1614,6 +1616,9 @@ bool VcrHardwareController::setDisplaySetting(const QString &key, double value) 
     } else if (key == "sound_enabled") {
         m_soundsEnabled = qRound(value) != 0;
         m_soundsConfig["enabled"] = m_soundsEnabled;
+    } else if (key == "eject_sound_delay_ms") {
+        m_ejectSoundDelayMs = qBound(0, qRound(value), 5000);
+        m_soundsConfig["eject_delay_ms"] = m_ejectSoundDelayMs;
     } else if (key == "sound_volume") {
         m_soundsVolume = qBound(0, qRound(value), 100);
         m_soundsConfig["volume"] = m_soundsVolume;
@@ -1771,7 +1776,7 @@ void VcrHardwareController::triggerEject() {
         return;
     }
 
-    playEffect("eject");
+    QTimer::singleShot(m_ejectSoundDelayMs, this, [this]() { playEffect("eject"); });
     m_servoSequence = ServoSequence::Eject;
     m_cassetteStatus = "EJECT";
     m_cassetteStatusUntilMs = QDateTime::currentMSecsSinceEpoch() + 3000;

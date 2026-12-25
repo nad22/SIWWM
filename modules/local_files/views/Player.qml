@@ -225,8 +225,8 @@ FocusScope {
 
     function play(startMs, plPos, shuffle) {
         if (isIso(filePath)) {
-            mpvController.loadAndPlay("dvd://menu", 0.0, 0, subFlag, [], subtitleLangs, false, -1, 0.0, "", false, "", false, [], imageDurationSec, false,
-                                      ["--dvd-device=" + filePath, "--dvd-menu=yes"])
+            mpvController.loadAndPlay("dvd://1", 0.0, 0, subFlag, [], subtitleLangs, false, -1, 0.0, "", false, "", false, [], imageDurationSec, false,
+                                      ["--dvd-device=" + filePath])
         } else {
             mpvController.loadAndPlay(filePath, startMs > 0 ? startMs / 1000.0 : 0.0, 0, subFlag, [], subtitleLangs, loopOn, plPos, 0.0, "", false, "", shuffle, [], imageDurationSec, imageContent)
         }

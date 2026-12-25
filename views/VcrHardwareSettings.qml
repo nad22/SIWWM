@@ -27,6 +27,7 @@ FocusScope {
         { key: "clock_colon_blink", label: "Clock Colon Blink", unit: "", min: 0, max: 1, step: 1, decimals: 0, group: "display" },
         { key: "sound_enabled", label: "VCR Sounds", unit: "", min: 0, max: 1, step: 1, decimals: 0, group: "display" },
         { key: "sound_volume", label: "VCR Sound Volume", unit: " %", min: 0, max: 100, step: 5, decimals: 0, group: "display" },
+        { key: "eject_sound_delay_ms", label: "Eject Sound Delay", unit: " ms", min: 0, max: 5000, step: 100, decimals: 0, group: "display" },
         { key: "pixel_shift_px", label: "Burn in Protection", unit: " px", min: 0, max: 4, step: 1, decimals: 0, group: "display" }
     ]
 

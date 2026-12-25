@@ -65,6 +65,7 @@
   "sounds": {
     "enabled": true,
     "volume": 100,
+    "eject_delay_ms": 0,
     "device": "plughw:CARD=sndrpihifiberry,DEV=0"
   },
   "remote": {
