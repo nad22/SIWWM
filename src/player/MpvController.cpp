@@ -806,15 +806,23 @@ void MpvController::onProcessFinished() {
     else                                   reason = QStringLiteral("stopped");
 
     if (m_headlessMode && m_handoff) {
-        // DisplayHandoff defers the DRM restore and VT switch (200 ms by
-        // default) because mpv's last KMS atomic commit may still be pending in
-        // the vc4 driver at the moment the process exits.
-        m_handoff->releaseDeferred(QLatin1String(kHandoffOwner),
-                                   [this, pos, dur, reason]() {
-            m_headlessMode = false;
+        if (m_tvMode && reason == QLatin1String("eof")) {
+            // Keep the existing DRM/VT handoff for the next TV clip. Releasing
+            // and reacquiring here flashes the Qt UI and re-enters a risky
+            // VT/DRM transition between every TV file.
             m_playbackActive = false;
             emit playbackEnded(pos, dur, reason);
-        });
+        } else {
+            // DisplayHandoff defers the DRM restore and VT switch (200 ms by
+            // default) because mpv's last KMS atomic commit may still be pending in
+            // the vc4 driver at the moment the process exits.
+            m_handoff->releaseDeferred(QLatin1String(kHandoffOwner),
+                                       [this, pos, dur, reason]() {
+                m_headlessMode = false;
+                m_playbackActive = false;
+                emit playbackEnded(pos, dur, reason);
+            });
+        }
     } else {
         m_playbackActive = false;
         emit playbackEnded(pos, dur, reason);

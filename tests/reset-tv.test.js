@@ -156,4 +156,8 @@ assert.match(qmlSource,
     /if \(!mpvController\.isTvMode\(\) && \(reason === "stopped" \|\| reason === "failed"\)/,
     "QML must not leave the TV root on normal TV EOF");
 
-console.log("RESET TV, OLED, I2S GPIO, TV software decode, and TV EOF tests passed");
+assert.match(playerSource,
+    /if \(m_tvMode && reason == QLatin1String\("eof"\)\)[\s\S]*?emit playbackEnded\(pos, dur, reason\)/,
+    "TV EOF must keep the DRM/VT handoff instead of restoring the UI");
+
+console.log("RESET TV, OLED, I2S GPIO, TV software decode, Handoff, and TV EOF tests passed");
