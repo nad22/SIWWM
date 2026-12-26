@@ -13,7 +13,10 @@
       "load": 6,
       "load_endstop": 0,
       "reset": 16,
-      "time_toggle": 20
+      "time_toggle": 20,
+      "reserve1": 4,
+      "reserve2": 7,
+      "reserve3": 8
     }
   },
   "display": {

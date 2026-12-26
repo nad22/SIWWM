@@ -259,8 +259,10 @@ int main(int argc, char *argv[]) {
                      &vcrHardware, &VcrHardwareController::recordActivity);
 
     QObject::connect(&mpvController, &MpvController::tapeLoadedChanged,
-                     &vcrHardware, [&vcrHardware](const QString &, const QString &name) {
+                     &vcrHardware, [&vcrHardware, &mpvController](const QString &, const QString &name) {
                          vcrHardware.setTapeLoaded(name);
+                         if (mpvController.isTvMode())
+                             vcrHardware.setPlaybackState("PLAY", 0, 0, QStringLiteral("SIWWM"), false, true);
                      });
 
     QObject::connect(&mpvController, &MpvController::shuttleChanged,
@@ -285,7 +287,11 @@ int main(int argc, char *argv[]) {
                                                       mpvController.isTvMode());
                      });
     QObject::connect(&mpvController, &MpvController::playbackEnded,
-                     &vcrHardware, [&vcrHardware](int position, int duration, const QString &) {
+                     &vcrHardware, [&vcrHardware, &mpvController](int position, int duration, const QString &reason) {
+                         if (mpvController.isTvMode() && reason != "eof") {
+                             mpvController.clearTape();
+                             vcrHardware.clearTapeLoaded();
+                         }
                          vcrHardware.setPlaybackState("STOP", position / 1000, duration / 1000,
                                                      QStringLiteral("SIWWM"));
                      });
@@ -298,18 +304,20 @@ int main(int argc, char *argv[]) {
                          const QString event = action.trimmed().toUpper();
                          qInfo("[vcr.input] action=%s servos=%d",
                              qPrintable(event), vcrHardware.servosAvailable() ? 1 : 0);
+                         if (event == "RESET")
+                             return;
                          const auto skipSeconds = [&appCore](const char *key, double fallback) {
                              const double s = appCore.get_setting(QString(), key).toString().toDouble();
                              return s > 0 ? s : fallback;
                          };
                          if (event == "NEXT") {
                              if (mpvController.isDvdMenuMode())
-                                 mpvController.sendKey("NEXT");
+                                 mpvController.changeChapter(1);
                              else
                                  mpvController.seekRelative(skipSeconds("skip_seconds", 30.0));
                          } else if (event == "PREV") {
                              if (mpvController.isDvdMenuMode())
-                                 mpvController.sendKey("PREV");
+                                 mpvController.changeChapter(-1);
                              else
                                  mpvController.seekRelative(-skipSeconds("skip_seconds", 30.0));
                          } else if (event == "STOP") {
@@ -345,8 +353,6 @@ int main(int argc, char *argv[]) {
                              mpvController.sendKey("RIGHT");
                          } else if (event == "-10" || event == "10_MINUS" || event == "REWIND_10" || event == "SEEK:-10") {
                              mpvController.sendKey("LEFT");
-                         } else if (event == "RESET") {
-                             mpvController.stop();
                          } else if (event == "TIME_TOGGLE") {
                              vcrHardware.toggleDisplayClock();
                          } else {

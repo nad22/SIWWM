@@ -117,6 +117,7 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
                                  bool imageContent, const QStringList &extraArgs, const QString &jellyfinToken,
                                  const QStringList &extraUrls,
                                  const QStringList &titles) {
+    m_playbackActive = true;
     m_tvMode = oscMode == QStringLiteral("tv");
     m_dvdMenuMode = url.startsWith(QStringLiteral("dvd://"), Qt::CaseInsensitive);
     m_tvRandomStartApplied = false;
@@ -184,6 +185,7 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
     if (bin.isEmpty()) {
         qWarning("[MpvController] mpv not found (no bundled sibling, none on PATH)");
         QTimer::singleShot(0, this, [this]() {
+            m_playbackActive = false;
             emit playbackEnded(0, 0, QStringLiteral("stopped"));
         });
         return;
@@ -412,6 +414,10 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
     connect(m_process,
             QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
             this, &MpvController::onProcessFinished);
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            onProcessFinished();
+    });
     connect(m_process, &QProcess::readyRead, this, [this]() {
         const QByteArray out = m_process->readAll();
         if (!out.isEmpty())
@@ -465,6 +471,7 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
             m_process->deleteLater();
             m_process = nullptr;
             QTimer::singleShot(0, this, [this]() {
+                m_playbackActive = false;
                 emit playbackEnded(0, 0, QStringLiteral("failed"));
             });
             return;
@@ -585,6 +592,11 @@ void MpvController::seekTo(int positionMs) {
 
 void MpvController::seekRelative(double seconds) {
     sendCommand({"seek", seconds, "relative"});
+}
+
+void MpvController::changeChapter(int direction) {
+    if (direction != 0)
+        sendCommand({"add", "chapter", direction > 0 ? 1 : -1});
 }
 
 void MpvController::showTransport(const QString &text) {
@@ -800,9 +812,11 @@ void MpvController::onProcessFinished() {
         m_handoff->releaseDeferred(QLatin1String(kHandoffOwner),
                                    [this, pos, dur, reason]() {
             m_headlessMode = false;
+            m_playbackActive = false;
             emit playbackEnded(pos, dur, reason);
         });
     } else {
+        m_playbackActive = false;
         emit playbackEnded(pos, dur, reason);
     }
 }

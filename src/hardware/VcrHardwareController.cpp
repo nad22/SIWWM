@@ -266,6 +266,15 @@ void VcrHardwareController::loadConfig() {
         if (error.error == QJsonParseError::NoError && doc.isObject()) {
             const QJsonObject root = doc.object();
             m_buttonsConfig = root.value("buttons").toObject().toVariantMap();
+            QVariantMap buttonPins = m_buttonsConfig.value("pins").toMap();
+            const QVariantMap navigationPins = {
+                {"reserve1", 4}, {"reserve2", 7}, {"reserve3", 8}
+            };
+            for (auto it = navigationPins.cbegin(); it != navigationPins.cend(); ++it) {
+                if (!buttonPins.contains(it.key()))
+                    buttonPins.insert(it.key(), it.value());
+            }
+            m_buttonsConfig.insert("pins", buttonPins);
             m_displayConfig = root.value("display").toObject().toVariantMap();
             m_servosConfig = root.value("servos").toObject().toVariantMap();
             m_remoteConfig = root.value("remote").toObject().toVariantMap();
@@ -284,7 +293,8 @@ void VcrHardwareController::loadConfig() {
         {"pins", QVariantMap{
             {"play_pause", 27}, {"stop", 17}, {"ff", 23}, {"rw", 22},
             {"next", 25}, {"prev", 24}, {"go_start", 26}, {"eject", 5},
-            {"load", 6}, {"load_endstop", 0}, {"reset", 16}, {"time_toggle", 20}
+            {"load", 6}, {"load_endstop", 0}, {"reset", 16}, {"time_toggle", 20},
+            {"reserve1", 4}, {"reserve2", 7}, {"reserve3", 8}
         }}
     };
     m_displayConfig = {{"enabled", true}, {"bus", 1}, {"address", "0x3C"}};
@@ -534,12 +544,14 @@ void VcrHardwareController::initButtons() {
         pins = m_buttonsConfig.value("pins").toMap();
 
     const QStringList names = {"play_pause", "stop", "ff", "rw", "next", "prev",
-                               "go_start", "eject", "load", "load_endstop", "reset", "time_toggle"};
+                               "go_start", "eject", "load", "load_endstop", "reset", "time_toggle",
+                               "reserve1", "reserve2", "reserve3"};
     const QHash<QString, QString> events = {
         {"play_pause", "PLAY_PAUSE"}, {"stop", "STOP"}, {"ff", "FF"}, {"rw", "RW"},
         {"next", "NEXT"}, {"prev", "PREV"}, {"go_start", "GO_START"},
         {"eject", "EJECT"}, {"load", "LOAD"}, {"load_endstop", "LOAD_STOP"},
-        {"reset", "RESET"}, {"time_toggle", "TIME_TOGGLE"}
+        {"reset", "RESET"}, {"time_toggle", "TIME_TOGGLE"},
+        {"reserve1", "UP"}, {"reserve2", "DOWN"}, {"reserve3", "BACK"}
     };
 
     m_gpioChipName = findGpioChip();
@@ -1008,14 +1020,15 @@ void VcrHardwareController::renderDisplay() {
     drawRect(1, 36, 126, 1);
     drawRect(1, 45, 126, 1);
 
-    const QString timecode = m_displayClockMode
+    const bool showClock = m_tvMode || m_displayClockMode;
+    const QString timecode = showClock
         ? QDateTime::currentDateTime().toString(m_clockShowSeconds ? "HH:mm:ss" : "HH:mm")
         : QString("%1:%2:%3")
               .arg(m_positionSeconds / 3600 % 24, 2, 10, QLatin1Char('0'))
               .arg(m_positionSeconds / 60 % 60, 2, 10, QLatin1Char('0'))
               .arg(m_positionSeconds % 60, 2, 10, QLatin1Char('0'));
 
-    const bool colonVisible = !m_displayClockMode || !m_clockColonBlink ||
+    const bool colonVisible = !showClock || !m_clockColonBlink ||
                               ((QDateTime::currentMSecsSinceEpoch() / 1000) % 2 == 0);
 
     const int digitSlots[] = {8, 21, 39, 52, 70, 83};
@@ -1044,7 +1057,7 @@ void VcrHardwareController::renderDisplay() {
         drawText(128 - m_cassetteStatus.size() * 4, 0, m_cassetteStatus);
 
     // Shares the top row with TRACKING/LOAD; x keeps a margin for the pixel shift.
-    if (m_displayClockMode && m_trackingUntilMs <= now && m_cassetteStatusUntilMs <= now) {
+    if (showClock && !m_tvMode && m_trackingUntilMs <= now && m_cassetteStatusUntilMs <= now) {
         static const char *const weekdays[] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
         const int day = QDate::currentDate().dayOfWeek() - 1;
         drawText(4 + day * 18, 1, weekdays[day]);
@@ -1061,7 +1074,7 @@ void VcrHardwareController::renderDisplay() {
     if (m_tapeLoaded || m_loadSwitchActive || m_loadEndstopActive || m_playbackState != "STOP")
         drawCassette(100, 11);
 
-    if (m_displayClockMode)
+    if (showClock)
         drawText(104, 27, "TIME");
 
     double targetLeft = 0.0;
@@ -1150,7 +1163,7 @@ void VcrHardwareController::setPlaybackState(const QString &state,
             qInfo("[vcr.display] TRACKING indicator active for playback start");
             emit osdRequested(QStringLiteral("TRACKING"));
         }
-        m_displayClockMode = false;
+        m_displayClockMode = isTvPlayback;
     }
     if (m_playbackState.compare(state, Qt::CaseInsensitive) != 0) {
         m_lastDisplayActivityMs = QDateTime::currentMSecsSinceEpoch();
@@ -1213,6 +1226,8 @@ void VcrHardwareController::setPlaybackPaused(bool paused) {
 }
 
 void VcrHardwareController::toggleDisplayClock() {
+    if (m_tvMode)
+        return;
     m_displayClockMode = !m_displayClockMode;
     qInfo("[vcr.display] clock mode=%s", m_displayClockMode ? "on" : "off");
     renderDisplay();
@@ -1335,7 +1350,7 @@ void VcrHardwareController::updateDisplayMaintenance() {
         m_cassetteStatusUntilMs = 0;
         renderDisplay();
     }
-    if (m_displayClockMode)
+    if (m_tvMode || m_displayClockMode)
         renderDisplay();
     if (m_displayDimTimeoutMin > 0 && !m_displayDimmed &&
         now - m_lastDisplayActivityMs >= qint64(m_displayDimTimeoutMin) * 60000) {

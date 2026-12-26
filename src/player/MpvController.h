@@ -54,6 +54,7 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void seekTo(int positionMs);
     Q_INVOKABLE void seekRelative(double seconds);
+    Q_INVOKABLE void changeChapter(int direction);
     // Spool at baseSpeed film-seconds per second; pressing the same direction again adds stepSpeed.
     Q_INVOKABLE void shuttle(int direction, double baseSpeed, double stepSpeed);
     Q_INVOKABLE void stopShuttle();
@@ -64,6 +65,7 @@ public:
     Q_INVOKABLE bool replayStoppedTape();
     Q_INVOKABLE void clearTape();
     Q_INVOKABLE bool tapeLoaded() const { return m_tapeLaunchLoaded; }
+    Q_INVOKABLE bool playbackActive() const { return m_playbackActive; }
     Q_INVOKABLE void showOsdSkipPrompt();
     Q_INVOKABLE void clearOsdPrompt();
 
@@ -141,6 +143,7 @@ private:
 
     AppCore        *m_appCore      = nullptr;
     DisplayHandoff *m_handoff      = nullptr;
+    bool m_playbackActive = false;
     VideoProfile  m_videoProfile  = VideoProfile::Generic;
     QProcess     *m_process        = nullptr;
     QLocalSocket *m_ipc            = nullptr;

@@ -212,6 +212,18 @@ Window {
 
     Connections {
         target: vcrHardware
+        function onActionRequested(action) {
+            if (action.trim().toUpperCase() !== "RESET") return
+            root.resetTargetTv = root.resetPending
+                ? !root.resetTargetTv
+                : !String(moduleLoader.source).endsWith("modules/tv/views/Root.qml")
+            root.resetPending = true
+            root.dismissScreenSaver()
+            if (mpvController.playbackActive())
+                mpvController.stop()
+            else
+                root.finishReset()
+        }
         function onOsdRequested(text) {
             root.vcrOsdText = text
             vcrOsdTimer.interval = text === "TRACKING" ? 2000 : 3000
@@ -253,6 +265,28 @@ Window {
     property var appNavStack: []
     property var appCurrentParams: ({})
     property bool _startupNavigated: false
+    property bool resetPending: false
+    property bool resetTargetTv: false
+
+    function finishReset() {
+        if (!resetPending) return
+        if (mpvController.playbackActive()) {
+            mpvController.stop()
+            return
+        }
+        resetPending = false
+        appCurrentParams = {}
+        if (resetTargetTv) {
+            appNavStack = [{ source: "views/ModuleList.qml", params: {}, listState: {} }]
+            moduleLoader.setSource("modules/tv/views/Root.qml", { "navParams": {} })
+        } else {
+            mpvController.clearTape()
+            vcrHardware.clearTapeLoaded()
+            appNavStack = []
+            moduleLoader.setSource("views/ModuleList.qml", {})
+            moduleLoader.forceActiveFocus()
+        }
+    }
 
     // --- MPV PLAYBACK TRACKING ---
     // Block the screen saver while mpv is playing so it never flashes during or
@@ -271,6 +305,10 @@ Window {
             idleTracker.mpvActive = false
             idleTracker.resetActivity()
             root.dismissScreenSaver()
+            if (root.resetPending) {
+                Qt.callLater(root.finishReset)
+                return
+            }
             if (reason === "stopped" || reason === "failed") {
                 root.appNavStack = []
                 root.appCurrentParams = {}
