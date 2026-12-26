@@ -285,9 +285,7 @@ int main(int argc, char *argv[]) {
                                                       mpvController.isTvMode());
                      });
     QObject::connect(&mpvController, &MpvController::playbackEnded,
-                     &vcrHardware, [&vcrHardware, &mpvController](int position, int duration, const QString &reason) {
-                         if (mpvController.isDvdMenuMode())
-                             return;
+                     &vcrHardware, [&vcrHardware](int position, int duration, const QString &) {
                          vcrHardware.setPlaybackState("STOP", position / 1000, duration / 1000,
                                                      QStringLiteral("SIWWM"));
                      });
@@ -305,9 +303,15 @@ int main(int argc, char *argv[]) {
                              return s > 0 ? s : fallback;
                          };
                          if (event == "NEXT") {
-                             mpvController.seekRelative(skipSeconds("skip_seconds", 30.0));
+                             if (mpvController.isDvdMenuMode())
+                                 mpvController.sendKey("NEXT");
+                             else
+                                 mpvController.seekRelative(skipSeconds("skip_seconds", 30.0));
                          } else if (event == "PREV") {
-                             mpvController.seekRelative(-skipSeconds("skip_seconds", 30.0));
+                             if (mpvController.isDvdMenuMode())
+                                 mpvController.sendKey("PREV");
+                             else
+                                 mpvController.seekRelative(-skipSeconds("skip_seconds", 30.0));
                          } else if (event == "STOP") {
                              if (mpvController.duration() > 0)
                                  vcrHardware.playEffect("stop");

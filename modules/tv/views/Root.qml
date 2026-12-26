@@ -34,9 +34,9 @@ FocusScope {
         currentPath = item.path
         console.log("TV starting:", currentPath)
         var iso = currentPath.toLowerCase().endsWith(".iso")
-        mpvController.loadAndPlay(iso ? "dvd://menu" : currentPath, 0.0, 0, -1, [], [], false,
+        mpvController.loadAndPlay(iso ? "dvd://1" : currentPath, 0.0, 0, -1, [], [], false,
                                   -1, 0.0, "", false, "tv", false,
-                                  [], 0.0, false, iso ? ["--dvd-device=" + currentPath, "--hwdec=no", "--vo=drm", "--video-sync=audio", "--framedrop=no"] : [])
+                      [], 0.0, false, iso ? ["--dvd-device=" + currentPath] : [])
     }
 
     Keys.onPressed: function(event) {

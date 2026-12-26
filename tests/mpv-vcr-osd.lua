@@ -2,6 +2,8 @@ local messages = {}
 local events = {}
 local overlays = {}
 local timers = {}
+local bindings = {}
+local commands = {}
 local width, height = 1280, 720
 local tvMode = false
 
@@ -17,7 +19,9 @@ mp = {
     end,
     register_script_message = function(name, callback) messages[name] = callback end,
     register_event = function(name, callback) events[name] = callback end,
-    add_forced_key_binding = function() end,
+    add_forced_key_binding = function(key, name, callback) bindings[key] = callback end,
+    command = function(command) commands[#commands + 1] = command end,
+    commandv = function(...) commands[#commands + 1] = table.concat({...}, " ") end,
     observe_property = function() end,
     get_osd_size = function() return width, height end,
     get_opt = function(name)
@@ -33,6 +37,11 @@ mp = {
 }
 
 dofile("scripts/mpv-media-keys.lua")
+
+bindings.NEXT()
+assert(commands[1] == "no-osd add chapter 1")
+bindings.PREV()
+assert(commands[3] == "no-osd add chapter -1")
 
 local status = overlays[3]
 local show = messages["240mp-vcr-status"]
