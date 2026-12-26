@@ -663,6 +663,23 @@ void InputManager::triggerAction(const QString &name) {
     Q_UNUSED(ok);
 }
 
+void InputManager::triggerActionReleased(const QString &name) {
+    const QString action = name.trimmed().toUpper();
+    if (action == "UP") {
+        releaseAction(Action::Up);
+    } else if (action == "DOWN") {
+        releaseAction(Action::Down);
+    } else if (action == "LEFT") {
+        releaseAction(Action::Left);
+    } else if (action == "RIGHT") {
+        releaseAction(Action::Right);
+    } else if (action == "OK" || action == "SELECT") {
+        releaseAction(Action::Select);
+    } else if (action == "BACK") {
+        releaseAction(Action::Back);
+    }
+}
+
 void InputManager::pressAction(Action a) {
     if (a == Action::None)
         return;

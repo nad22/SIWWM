@@ -683,6 +683,7 @@ void VcrHardwareController::pollHardware() {
                       qPrintable(button.event));
                 qInfo("[vcr.hardware] GPIO edge released: %s BCM=%d",
                       qPrintable(button.name), button.pin);
+                    emit actionReleased(button.event);
                 if (button.name == "load") {
                     m_loadSwitchActive = false;
                     m_loadSwitchConsumed = false;
@@ -1106,7 +1107,7 @@ void VcrHardwareController::renderDisplay() {
     drawMeter(14, 58, m_vuRight, m_peakRight, m_peakHoldRight);
 
     // VFD style: RW, STOP, PLAY, FF keep fixed slots; only the active one is lit.
-    if (m_tapeLoaded) {
+    if (m_tapeLoaded && !m_tvMode) {
         constexpr int y = 52;
         const auto pointRight = [this](int x) {
             for (int c = 0; c < 5; ++c)

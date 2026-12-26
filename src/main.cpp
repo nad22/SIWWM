@@ -299,6 +299,9 @@ int main(int argc, char *argv[]) {
     QObject::connect(&vcrHardware, &VcrHardwareController::osdRequested,
                      &mpvController, &MpvController::showVcrStatus);
 
+    QObject::connect(&vcrHardware, &VcrHardwareController::actionReleased,
+                     &inputManager, &InputManager::triggerActionReleased);
+
     QObject::connect(&vcrHardware, &VcrHardwareController::actionRequested,
                      &mpvController, [&inputManager, &mpvController, &appCore, &vcrHardware](const QString &action) {
                          const QString event = action.trimmed().toUpper();

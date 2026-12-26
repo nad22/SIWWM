@@ -75,6 +75,7 @@ public:
 signals:
     void stateChanged();
     void actionRequested(const QString &action);
+    void actionReleased(const QString &action);
     void osdRequested(const QString &text);
 
 private slots:

@@ -59,6 +59,7 @@ public:
     // Hardware-controller entry point: accepts the same canonical names used by
     // physical GPIO buttons and the ESP32 remote (PLAY_PAUSE, STOP, FF, ...).
     Q_INVOKABLE void triggerAction(const QString &name);
+    Q_INVOKABLE void triggerActionReleased(const QString &name);
 
 signals:
     void gamepadConnectedChanged();
