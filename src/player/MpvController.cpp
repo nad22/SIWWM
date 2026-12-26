@@ -867,7 +867,9 @@ void MpvController::appendVideoArgs(QStringList &args) const {
     }
 
     if (m_headlessMode) {
-        if (m_videoProfile == VideoProfile::Pi4) {
+        if (m_tvMode) {
+            args << "--vo=drm" << "--hwdec=no";
+        } else if (m_videoProfile == VideoProfile::Pi4) {
             // Pi 4B: native --vo=drm draws on the primary plane with precise KMS
             // page-flip timing (smooth cadence). v4l2m2m-copy keeps decode on the
             // hardware block but copies frames back to RAM so they land on that
@@ -901,7 +903,10 @@ void MpvController::appendVideoArgs(QStringList &args) const {
     } else {
 #if defined(Q_OS_MACOS)
         // Apple Silicon: enable VideoToolbox HW decode (mpv's default is none).
-        args << "--hwdec=videotoolbox";
+        if (!m_tvMode)
+            args << "--hwdec=videotoolbox";
+        else
+            args << "--hwdec=no";
 #elif defined(Q_OS_LINUX)
         // Desktop compositor (SteamDeck gamescope / KDE, x86_64 Intel/AMD): mpv
         // sets no hwdec by default, so decode falls back to software. This is an
@@ -917,7 +922,10 @@ void MpvController::appendVideoArgs(QStringList &args) const {
         // -copy variants catch hosts whose VO interop is unavailable, and the
         // trailing "no" degrades to software instead of hanging.
         // Fully overridable via the mpv_video_args setting handled above.
-        args << "--hwdec=vaapi,nvdec,vaapi-copy,nvdec-copy,no";
+        if (!m_tvMode)
+            args << "--hwdec=vaapi,nvdec,vaapi-copy,nvdec-copy,no";
+        else
+            args << "--hwdec=no";
 #endif
         // Any other desktop: leave mpv's defaults untouched.
     }

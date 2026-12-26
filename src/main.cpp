@@ -288,12 +288,20 @@ int main(int argc, char *argv[]) {
                      });
     QObject::connect(&mpvController, &MpvController::playbackEnded,
                      &vcrHardware, [&vcrHardware, &mpvController](int position, int duration, const QString &reason) {
-                         if (mpvController.isTvMode() && reason != "eof") {
-                             mpvController.clearTape();
-                             vcrHardware.clearTapeLoaded();
+                         if (mpvController.isTvMode()) {
+                             if (reason == "eof") {
+                                 vcrHardware.setPlaybackState("PLAY", 0, duration / 1000,
+                                                             QStringLiteral("SIWWM"), false, true);
+                             } else {
+                                 mpvController.clearTape();
+                                 vcrHardware.clearTapeLoaded();
+                                 vcrHardware.setPlaybackState("STOP", position / 1000, duration / 1000,
+                                                             QStringLiteral("SIWWM"));
+                             }
+                         } else {
+                             vcrHardware.setPlaybackState("STOP", position / 1000, duration / 1000,
+                                                         QStringLiteral("SIWWM"));
                          }
-                         vcrHardware.setPlaybackState("STOP", position / 1000, duration / 1000,
-                                                     QStringLiteral("SIWWM"));
                      });
 
     QObject::connect(&vcrHardware, &VcrHardwareController::osdRequested,

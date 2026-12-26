@@ -309,7 +309,7 @@ Window {
                 Qt.callLater(root.finishReset)
                 return
             }
-            if (reason === "stopped" || reason === "failed") {
+            if (!mpvController.isTvMode() && (reason === "stopped" || reason === "failed") ) {
                 root.appNavStack = []
                 root.appCurrentParams = {}
                 moduleLoader.setSource("views/ModuleList.qml", {})

@@ -141,4 +141,19 @@ assert.match(hardwareSource,
     /pin == 18 \|\| pin == 19 \|\| pin == 20 \|\| pin == 21/,
     "I2S GPIO pins must be protected from button claiming");
 
-console.log("RESET TV, OLED display, and I2S GPIO tests passed");
+const playerSource = fs.readFileSync(path.join(__dirname, "..", "src", "player", "MpvController.cpp"), "utf8");
+const normalizedPlayerSource = playerSource.replace(/\r\n/g, "\n");
+assert.ok(normalizedPlayerSource.includes('if (m_tvMode) {\n            args << "--vo=drm" << "--hwdec=no";'),
+    "headless TV playback must use software decode");
+assert.ok(normalizedPlayerSource.includes('else\n            args << "--hwdec=no";'),
+    "desktop TV playback must use software decode");
+
+assert.match(mainSource,
+    /if \(mpvController\.isTvMode\(\)\)[\s\S]*?reason == "eof"/,
+    "TV EOF must be handled as a continuing TV playback");
+const qmlSource = fs.readFileSync(path.join(__dirname, "..", "Main.qml"), "utf8");
+assert.match(qmlSource,
+    /if \(!mpvController\.isTvMode\(\) && \(reason === "stopped" \|\| reason === "failed"\)/,
+    "QML must not leave the TV root on normal TV EOF");
+
+console.log("RESET TV, OLED, I2S GPIO, TV software decode, and TV EOF tests passed");
