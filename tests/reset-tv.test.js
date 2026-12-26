@@ -121,8 +121,24 @@ assert.match(hardwareSource,
 assert.match(hardwareSource,
     /name\.compare\(QStringLiteral\("TV - ORF 1"\), Qt::CaseInsensitive\)/,
     "temporary TV tape name must be recognized");
+assert.match(hardwareSource,
+    /if \(m_tvMode\)\s*status = "TV - ORF 1";/,
+    "TV mode must show TV - ORF 1 in the center status row");
+assert.match(hardwareSource,
+    /if \(showClock && m_trackingUntilMs <= now && m_cassetteStatusUntilMs <= now\)/,
+    "weekday must remain visible in TV mode");
 assert.ok(mainSource.indexOf('vcrHardware.setPlaybackState("PLAY", 0, 0') <
           mainSource.indexOf('vcrHardware.setTapeLoaded(name)'),
     "TV playback must enter PLAY before the tape-loaded signal renders");
 
-console.log("RESET TV navigation and OLED display tests passed");
+const configSource = fs.readFileSync(path.join(__dirname, "..", "config", "vcr-hardware.json"), "utf8");
+const hardwareConfig = JSON.parse(configSource);
+assert.equal(hardwareConfig.buttons.pins.time_toggle, undefined,
+    "GPIO 20 must not be configured as time_toggle");
+assert.equal(Object.values(hardwareConfig.buttons.pins).includes(20), false,
+    "GPIO 20 must not be used by any hardware button");
+assert.match(hardwareSource,
+    /pin == 18 \|\| pin == 19 \|\| pin == 20 \|\| pin == 21/,
+    "I2S GPIO pins must be protected from button claiming");
+
+console.log("RESET TV, OLED display, and I2S GPIO tests passed");

@@ -293,7 +293,7 @@ void VcrHardwareController::loadConfig() {
         {"pins", QVariantMap{
             {"play_pause", 27}, {"stop", 17}, {"ff", 23}, {"rw", 22},
             {"next", 25}, {"prev", 24}, {"go_start", 26}, {"eject", 5},
-            {"load", 6}, {"load_endstop", 0}, {"reset", 16}, {"time_toggle", 20},
+            {"load", 6}, {"load_endstop", 0}, {"reset", 16},
             {"reserve1", 4}, {"reserve2", 7}, {"reserve3", 8}
         }}
     };
@@ -544,13 +544,13 @@ void VcrHardwareController::initButtons() {
         pins = m_buttonsConfig.value("pins").toMap();
 
     const QStringList names = {"play_pause", "stop", "ff", "rw", "next", "prev",
-                               "go_start", "eject", "load", "load_endstop", "reset", "time_toggle",
+                               "go_start", "eject", "load", "load_endstop", "reset",
                                "reserve1", "reserve2", "reserve3"};
     const QHash<QString, QString> events = {
         {"play_pause", "PLAY_PAUSE"}, {"stop", "STOP"}, {"ff", "FF"}, {"rw", "RW"},
         {"next", "NEXT"}, {"prev", "PREV"}, {"go_start", "GO_START"},
         {"eject", "EJECT"}, {"load", "LOAD"}, {"load_endstop", "LOAD_STOP"},
-        {"reset", "RESET"}, {"time_toggle", "TIME_TOGGLE"},
+        {"reset", "RESET"},
         {"reserve1", "UP"}, {"reserve2", "DOWN"}, {"reserve3", "BACK"}
     };
 
@@ -566,6 +566,12 @@ void VcrHardwareController::initButtons() {
         int pin = pins.value(name).toInt();
         if (pin < 0)
             continue;
+
+        if (pin == 18 || pin == 19 || pin == 20 || pin == 21) {
+            qInfo("[vcr.gpio] skipping BCM%d for button=%s because it is reserved for I2S audio",
+                  pin, qPrintable(name));
+            continue;
+        }
 
         applyPullUp(pin);
         const int resolvedPin = resolveGpioPin(pin);
@@ -1056,14 +1062,16 @@ void VcrHardwareController::renderDisplay() {
         drawText(128 - m_cassetteStatus.size() * 4, 0, m_cassetteStatus);
 
     // Shares the top row with TRACKING/LOAD; x keeps a margin for the pixel shift.
-    if (showClock && !m_tvMode && m_trackingUntilMs <= now && m_cassetteStatusUntilMs <= now) {
+    if (showClock && m_trackingUntilMs <= now && m_cassetteStatusUntilMs <= now) {
         static const char *const weekdays[] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
         const int day = QDate::currentDate().dayOfWeek() - 1;
         drawText(4 + day * 18, 1, weekdays[day]);
     }
 
     QString status;
-    if (m_servoSequence == ServoSequence::Load)
+    if (m_tvMode)
+        status = "TV - ORF 1";
+    else if (m_servoSequence == ServoSequence::Load)
         status = "LOAD";
     else
         status = m_tapeLoadedName.isEmpty() ? "NO TAPE LOADED" : m_tapeLoadedName;
