@@ -1049,9 +1049,7 @@ void VcrHardwareController::renderDisplay() {
     }
 
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (m_tvMode)
-        drawText(1, 0, "TV - ORF 1");
-    else if (m_trackingUntilMs > now)
+    if (!m_tvMode && m_trackingUntilMs > now)
         drawText(1, 0, "TRACKING");
     if (m_cassetteStatusUntilMs > now &&
         m_cassetteStatus.compare("EJECT", Qt::CaseInsensitive) != 0)
@@ -1072,7 +1070,7 @@ void VcrHardwareController::renderDisplay() {
     // 30 characters fill the row and survive the 4 px pixel shift on both sides.
     drawText(4, 39, status.left(30).toUpper());
 
-    if (m_tapeLoaded || m_loadSwitchActive || m_loadEndstopActive || m_playbackState != "STOP")
+    if (!m_tvMode && (m_tapeLoaded || m_loadSwitchActive || m_loadEndstopActive || m_playbackState != "STOP"))
         drawCassette(100, 11);
 
     if (showClock)
@@ -1195,10 +1193,16 @@ void VcrHardwareController::setPlaybackState(const QString &state,
 }
 
 void VcrHardwareController::setTapeLoaded(const QString &name) {
-    m_tapeLoaded = true;
-    m_tapeLoadedName = name;
+    if (name.compare(QStringLiteral("TV - ORF 1"), Qt::CaseInsensitive) == 0) {
+        m_tapeLoaded = false;
+        m_tapeLoadedName.clear();
+    } else {
+        m_tapeLoaded = true;
+        m_tapeLoadedName = name;
+    }
     emit stateChanged();
-    renderDisplay();
+    if (!m_tvMode)
+        renderDisplay();
 }
 
 void VcrHardwareController::clearTapeLoaded() {

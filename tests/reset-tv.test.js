@@ -110,4 +110,19 @@ const menu = "views/ModuleList.qml";
     assert.equal(test.moduleLoader.source, tv);
 }
 
-console.log("RESET TV navigation tests passed");
+const hardwareSource = fs.readFileSync(path.join(__dirname, "..", "src", "hardware", "VcrHardwareController.cpp"), "utf8");
+const mainSource = fs.readFileSync(path.join(__dirname, "..", "src", "main.cpp"), "utf8");
+
+assert.equal(hardwareSource.includes('drawText(1, 0, "TV - ORF 1")'), false,
+    "TV mode must not draw TV - ORF 1");
+assert.match(hardwareSource,
+    /if \(!m_tvMode && \(m_tapeLoaded \|\| m_loadSwitchActive \|\| m_loadEndstopActive \|\| m_playbackState != "STOP"\)\)/,
+    "cassette icon must be suppressed in TV mode");
+assert.match(hardwareSource,
+    /name\.compare\(QStringLiteral\("TV - ORF 1"\), Qt::CaseInsensitive\)/,
+    "temporary TV tape name must be recognized");
+assert.ok(mainSource.indexOf('vcrHardware.setPlaybackState("PLAY", 0, 0') <
+          mainSource.indexOf('vcrHardware.setTapeLoaded(name)'),
+    "TV playback must enter PLAY before the tape-loaded signal renders");
+
+console.log("RESET TV navigation and OLED display tests passed");

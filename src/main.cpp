@@ -260,9 +260,9 @@ int main(int argc, char *argv[]) {
 
     QObject::connect(&mpvController, &MpvController::tapeLoadedChanged,
                      &vcrHardware, [&vcrHardware, &mpvController](const QString &, const QString &name) {
-                         vcrHardware.setTapeLoaded(name);
                          if (mpvController.isTvMode())
                              vcrHardware.setPlaybackState("PLAY", 0, 0, QStringLiteral("SIWWM"), false, true);
+                         vcrHardware.setTapeLoaded(name);
                      });
 
     QObject::connect(&mpvController, &MpvController::shuttleChanged,
