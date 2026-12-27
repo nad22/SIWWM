@@ -275,6 +275,7 @@ Window {
             mpvController.stop()
             return
         }
+        tvTransitionReleaseTimer.stop()
         resetPending = false
         appCurrentParams = {}
         tvTransitionBlack = false
@@ -297,18 +298,17 @@ Window {
     Connections {
         target: mpvController
         function onTvTransitionStarted() {
+            tvTransitionReleaseTimer.stop()
             root.tvTransitionBlack = true
         }
+        function onTvPlaybackStarted() {
+            if (mpvController.isTvMode())
+                tvTransitionReleaseTimer.restart()
+        }
         function onTapeLoadedChanged(url, name) {
-            // Keep the TV transition black until mpv reports its first
-            // position from the next clip. loadAndPlay emits this earlier,
-            // before the process has a decoded frame or DRM presentation.
+            // The transition overlay waits for mpv's playback-restart event.
         }
         function onPositionChanged(ms) {
-            if (ms > 0) {
-                if (mpvController.isTvMode())
-                    root.tvTransitionBlack = false
-            }
             if (ms > 0 && !idleTracker.mpvActive) {
                 idleTracker.mpvActive = true
                 idleTracker.resetActivity()
@@ -331,6 +331,16 @@ Window {
                 moduleLoader.setSource("views/ModuleList.qml", {})
                 moduleLoader.forceActiveFocus()
             }
+        }
+    }
+
+    Timer {
+        id: tvTransitionReleaseTimer
+        interval: 250
+        repeat: false
+        onTriggered: {
+            if (mpvController.isTvMode())
+                root.tvTransitionBlack = false
         }
     }
 
