@@ -202,13 +202,22 @@ At this point you can type `siwwm` at any time to start up the app. The SIWWM la
 
 Die Servoausgänge GPIO12 und GPIO13 und die analoge Onboard-Audioausgabe nutzen dieselben PWM-Kanäle. Der Installer deaktiviert daher Onboard-Audio; HDMI-Audio bleibt verfügbar. Für Composite-Video ist eine separate Audioausgabe erforderlich.
 
-Bei einer bestehenden Installation wird die Boot-Konfiguration durch ein App-Update nicht geändert. Für HDMI-Audio am Ende von `/boot/firmware/config.txt` ergänzen und anschließend neu starten:
+Bei einer bestehenden Installation normalisiert der Installer einmalig die SIWWM-Hardwareblöcke und entfernt doppelte oder veraltete GPIO10-/GPIO4-/Shutdown-Einträge. Der finale Hardwareblock lautet:
 
 ```text
 [all]
-dtoverlay=
+dtparam=i2c_arm=on
+dtoverlay=hifiberry-dac
+dtoverlay=i2s-mmap
+dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
+gpio=4=op,dh
+dtoverlay=gpio-poweroff,gpiopin=4,active_low=1
+dtoverlay=gpio-shutdown,gpio_pin=11,active_low=1,gpio_pull=up,debounce=100
+# SIWWM: reserve hardware PWM for servos
 dtparam=audio=off
 ```
+
+GPIO10 ist danach keine Power-Latch-Leitung mehr. Reserve1 kann in `config/vcr-hardware.json` auf GPIO10 liegen.
 
 After the first reboot, activate the installed VCR hardware:
 

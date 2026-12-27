@@ -13,7 +13,7 @@
       "load": 6,
       "load_endstop": 0,
       "reset": 16,
-      "reserve1": 4,
+      "reserve1": 10,
       "reserve2": 7,
       "reserve3": 8
     }

@@ -160,4 +160,14 @@ assert.match(playerSource,
     /if \(m_tvMode && reason == QLatin1String\("eof"\)\)[\s\S]*?emit playbackEnded\(pos, dur, reason\)/,
     "TV EOF must keep the DRM/VT handoff instead of restoring the UI");
 
+assert.match(qmlSource,
+    /property bool tvTransitionBlack: false/,
+    "TV transition overlay state must exist");
+assert.match(qmlSource,
+    /visible: tvTransitionBlack/,
+    "TV transition overlay must cover the UI");
+assert.match(qmlSource,
+    /onPositionChanged\(ms\)[\s\S]*?if \(mpvController\.isTvMode\(\)\)[\s\S]*?root\.tvTransitionBlack = false/,
+    "black overlay must remain until the next TV clip reports its first position");
+
 console.log("RESET TV, OLED, I2S GPIO, TV software decode, Handoff, and TV EOF tests passed");

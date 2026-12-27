@@ -208,6 +208,7 @@ Window {
 
     // --- SCREEN SAVER STATE ---
     property bool screenSaverActive: false
+    property bool tvTransitionBlack: false
     property string vcrOsdText: ""
 
     Connections {
@@ -294,7 +295,16 @@ Window {
     // property), which also resets the idle timer on transitions.
     Connections {
         target: mpvController
+        function onTapeLoadedChanged(url, name) {
+            // Keep the TV transition black until mpv reports its first
+            // position from the next clip. loadAndPlay emits this earlier,
+            // before the process has a decoded frame or DRM presentation.
+        }
         function onPositionChanged(ms) {
+            if (ms > 0) {
+                if (mpvController.isTvMode())
+                    root.tvTransitionBlack = false
+            }
             if (ms > 0 && !idleTracker.mpvActive) {
                 idleTracker.mpvActive = true
                 idleTracker.resetActivity()
@@ -305,6 +315,8 @@ Window {
             idleTracker.mpvActive = false
             idleTracker.resetActivity()
             root.dismissScreenSaver()
+            if (reason === "eof" && mpvController.isTvMode())
+                root.tvTransitionBlack = true
             if (root.resetPending) {
                 Qt.callLater(root.finishReset)
                 return
@@ -393,6 +405,17 @@ Window {
                 moduleLoader.setSource(prev.source, { "navParams": prev.params, "navListState": prev.listState || {} })
             }
 
+        }
+    }
+
+    Item {
+        id: tvTransitionOverlay
+        anchors.fill: parent
+        visible: tvTransitionBlack
+        z: 10000
+        Rectangle {
+            anchors.fill: parent
+            color: "#000000"
         }
     }
 

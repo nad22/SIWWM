@@ -66,33 +66,42 @@ for candidate in /boot/firmware/config.txt /boot/config.txt; do
     fi
 done
 if [ -n "$CONFIG_TXT" ]; then
-    echo "Configuring I2C and PWM overlays in ${CONFIG_TXT}..."
-    if ! grep -qE '^dtparam=i2c_arm=on([[:space:]]|$)' "$CONFIG_TXT"; then
-        echo 'dtparam=i2c_arm=on' | sudo tee -a "$CONFIG_TXT" > /dev/null
-    fi
-    if ! grep -qE '^dtoverlay=hifiberry-dac([[:space:]]|$)' "$CONFIG_TXT"; then
-        echo 'dtoverlay=hifiberry-dac' | sudo tee -a "$CONFIG_TXT" > /dev/null
-    fi
-    if ! grep -qE '^dtoverlay=i2s-mmap([[:space:]]|$)' "$CONFIG_TXT"; then
-        echo 'dtoverlay=i2s-mmap' | sudo tee -a "$CONFIG_TXT" > /dev/null
-    fi
-    if ! grep -qE '^dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4([[:space:]]|$)' "$CONFIG_TXT"; then
-        echo 'dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4' | sudo tee -a "$CONFIG_TXT" > /dev/null
-    fi
-    if ! grep -qE '^gpio=10=op,dh([[:space:]]|$)' "$CONFIG_TXT"; then
-        echo 'gpio=10=op,dh' | sudo tee -a "$CONFIG_TXT" > /dev/null
-    fi
-    if ! grep -qE '^dtoverlay=gpio-poweroff,gpiopin=10,active_low=1([[:space:]]|$)' "$CONFIG_TXT"; then
-        echo 'dtoverlay=gpio-poweroff,gpiopin=10,active_low=1' | sudo tee -a "$CONFIG_TXT" > /dev/null
-    fi
-    if ! grep -qE '^dtoverlay=gpio-shutdown,gpio_pin=11,active_low=1,gpio_pull=up,debounce=100([[:space:]]|$)' "$CONFIG_TXT"; then
-        echo 'dtoverlay=gpio-shutdown,gpio_pin=11,active_low=1,gpio_pull=up,debounce=100' | sudo tee -a "$CONFIG_TXT" > /dev/null
-    fi
-    if [ "$(tail -n 4 "$CONFIG_TXT")" != "$(printf '[all]\ndtoverlay=\n# SIWWM: reserve hardware PWM for servos\ndtparam=audio=off')" ]; then
-        printf '\n[all]\ndtoverlay=\n# SIWWM: reserve hardware PWM for servos\ndtparam=audio=off\n' \
-            | sudo tee -a "$CONFIG_TXT" > /dev/null
-    fi
-    echo "Hardware overlays added; a reboot is required."
+    echo "Normalizing SIWWM hardware overlays in ${CONFIG_TXT}..."
+
+    TMP_CONFIG=$(mktemp)
+    awk '
+        index($0, "dtparam=i2c_arm=on") { next }
+        index($0, "dtoverlay=hifiberry-dac") { next }
+        index($0, "dtoverlay=i2s-mmap") { next }
+        index($0, "dtoverlay=pwm-2chan") { next }
+        index($0, "gpio=10=op,dh") { next }
+        index($0, "gpio=4=op,dh") { next }
+        index($0, "gpio-poweroff") { next }
+        index($0, "gpio-shutdown") { next }
+        index($0, "dtparam=audio=off") { next }
+        /^[[:space:]]*dtoverlay=[[:space:]]*$/ { next }
+        /^[[:space:]]*# SIWWM:[[:space:]].*$/ { next }
+        /^[[:space:]]*\[all\][[:space:]]*$/ { next }
+        { print }
+    ' "$CONFIG_TXT" > "$TMP_CONFIG"
+
+    cat >> "$TMP_CONFIG" <<'CONFIG_EOF'
+
+[all]
+dtparam=i2c_arm=on
+dtoverlay=hifiberry-dac
+dtoverlay=i2s-mmap
+dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
+gpio=4=op,dh
+dtoverlay=gpio-poweroff,gpiopin=4,active_low=1
+dtoverlay=gpio-shutdown,gpio_pin=11,active_low=1,gpio_pull=up,debounce=100
+# SIWWM: reserve hardware PWM for servos
+dtparam=audio=off
+CONFIG_EOF
+
+    sudo install -m 0644 "$TMP_CONFIG" "$CONFIG_TXT"
+    rm -f "$TMP_CONFIG"
+    echo "Hardware overlays normalized; a reboot is required."
 else
     echo "Warning: could not find /boot/firmware/config.txt or /boot/config.txt"
 fi
