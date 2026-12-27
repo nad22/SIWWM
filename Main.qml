@@ -295,6 +295,9 @@ Window {
     // property), which also resets the idle timer on transitions.
     Connections {
         target: mpvController
+        function onTvTransitionStarted() {
+            root.tvTransitionBlack = true
+        }
         function onTapeLoadedChanged(url, name) {
             // Keep the TV transition black until mpv reports its first
             // position from the next clip. loadAndPlay emits this earlier,

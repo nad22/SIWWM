@@ -163,6 +163,9 @@ assert.match(playerSource,
 assert.match(qmlSource,
     /property bool tvTransitionBlack: false/,
     "TV transition overlay state must exist");
+assert.match(normalizedPlayerSource,
+    /emit tvTransitionStarted\(\)/,
+    "TV EOF must emit a dedicated transition signal before playbackEnded");
 assert.match(qmlSource,
     /visible: tvTransitionBlack/,
     "TV transition overlay must cover the UI");
