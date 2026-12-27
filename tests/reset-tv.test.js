@@ -25,6 +25,7 @@ function makeHarness(initialSource, active) {
     const root = {
         resetPending: false,
         resetTargetTv: false,
+        tvTransitionBlack: false,
         appCurrentParams: {},
         appNavStack: [],
         dismissScreenSaver() {}
@@ -45,7 +46,7 @@ function makeHarness(initialSource, active) {
         },
         vcrHardware: { clearTapeLoaded: () => { state.displayClears++; } }
     };
-    for (const property of ["resetPending", "resetTargetTv", "appNavStack", "appCurrentParams"])
+    for (const property of ["resetPending", "resetTargetTv", "tvTransitionBlack", "appNavStack", "appCurrentParams"])
         Object.defineProperty(context, property, {
             get: () => root[property],
             set: value => { root[property] = value; }
@@ -77,6 +78,15 @@ const menu = "views/ModuleList.qml";
     assert.equal(test.moduleLoader.source, menu);
     assert.equal(test.state.clears, 1);
     assert.equal(test.state.displayClears, 1);
+}
+
+{
+    const test = makeHarness(tv, false);
+    test.root.tvTransitionBlack = true;
+    test.reset("RESET");
+    assert.equal(test.moduleLoader.source, menu);
+    assert.equal(test.root.tvTransitionBlack, false,
+        "returning from TV mode must reveal the UI after a black transition");
 }
 
 {

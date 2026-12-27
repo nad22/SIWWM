@@ -277,6 +277,7 @@ Window {
         }
         resetPending = false
         appCurrentParams = {}
+        tvTransitionBlack = false
         if (resetTargetTv) {
             appNavStack = [{ source: "views/ModuleList.qml", params: {}, listState: {} }]
             moduleLoader.setSource("modules/tv/views/Root.qml", { "navParams": {} })
