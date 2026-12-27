@@ -37,7 +37,6 @@ function makeHarness(initialSource, active) {
     };
     const context = {
         root, moduleLoader,
-        tvTransitionReleaseTimer: { stop() {}, restart() {} },
         idleTracker: { mpvActive: true, resetActivity() {} },
         Qt: { callLater: callback => { state.deferred.push(callback); } },
         mpvController: {
@@ -61,6 +60,7 @@ function makeHarness(initialSource, active) {
 
 const tv = "modules/tv/views/Root.qml";
 const menu = "views/ModuleList.qml";
+const tvRootSource = fs.readFileSync(path.join(__dirname, "..", tv), "utf8");
 
 {
     const test = makeHarness(menu, false);
@@ -177,20 +177,29 @@ assert.match(qmlSource,
 assert.match(normalizedPlayerSource,
     /emit tvTransitionStarted\(\)/,
     "TV EOF must emit a dedicated transition signal before playbackEnded");
-assert.match(normalizedPlayerSource,
-    /event == "playback-restart"[\s\S]*?emit tvPlaybackStarted\(\)/,
-    "TV playback restart must signal when the next clip starts playing");
+assert.doesNotMatch(normalizedPlayerSource,
+    /tvPlaybackStarted/,
+    "TV overlay must not be released by a playback-start timing signal");
 assert.match(qmlSource,
     /visible: tvTransitionBlack/,
     "TV transition overlay must cover the UI");
-assert.match(qmlSource,
-    /function onTvPlaybackStarted\(\)[\s\S]*?tvTransitionReleaseTimer\.restart\(\)/,
-    "black overlay must wait for mpv playback restart before starting its release timer");
-assert.match(qmlSource,
-    /id: tvTransitionReleaseTimer[\s\S]*?interval: 250[\s\S]*?root\.tvTransitionBlack = false/,
-    "black overlay must remain briefly after mpv playback restarts");
+assert.doesNotMatch(qmlSource,
+    /tvTransitionReleaseTimer|onTvPlaybackStarted/,
+    "TV transition overlay must not have a timed automatic release");
 assert.doesNotMatch(qmlFunction("onPositionChanged"),
     /tvTransitionBlack = false/,
     "position updates must not expose the UI before a TV frame is ready");
+assert.match(qmlFunction("finishReset"),
+    /tvTransitionBlack = false/,
+    "resetting back to the UI must clear the transition overlay");
+assert.match(qmlSource,
+    /function onGoBack\(\)[\s\S]*?if \(!String\(prev\.source\)\.endsWith\("modules\/tv\/views\/Root\.qml"\)\)[\s\S]*?root\.tvTransitionBlack = false/,
+    "navigating back from TV mode must reveal the UI");
+assert.match(tvRootSource,
+    /function onPlaybackEnded\(finalPositionMs, finalDurationMs, reason\)[\s\S]*?if \(reason === "eof"\)\s*\{\s*transitionTimer\.start\(\)/,
+    "TV EOF must defer the next mpv process until after the transition frame");
+assert.match(tvRootSource,
+    /id: transitionTimer[\s\S]*?interval: 100[\s\S]*?onTriggered: tvRoot\.playNext\(\)/,
+    "the next TV clip must start after a black frame has had time to render");
 
 console.log("RESET TV, OLED, I2S GPIO, TV software decode, Handoff, and TV EOF tests passed");

@@ -275,7 +275,6 @@ Window {
             mpvController.stop()
             return
         }
-        tvTransitionReleaseTimer.stop()
         resetPending = false
         appCurrentParams = {}
         tvTransitionBlack = false
@@ -298,15 +297,7 @@ Window {
     Connections {
         target: mpvController
         function onTvTransitionStarted() {
-            tvTransitionReleaseTimer.stop()
             root.tvTransitionBlack = true
-        }
-        function onTvPlaybackStarted() {
-            if (mpvController.isTvMode())
-                tvTransitionReleaseTimer.restart()
-        }
-        function onTapeLoadedChanged(url, name) {
-            // The transition overlay waits for mpv's playback-restart event.
         }
         function onPositionChanged(ms) {
             if (ms > 0 && !idleTracker.mpvActive) {
@@ -331,16 +322,6 @@ Window {
                 moduleLoader.setSource("views/ModuleList.qml", {})
                 moduleLoader.forceActiveFocus()
             }
-        }
-    }
-
-    Timer {
-        id: tvTransitionReleaseTimer
-        interval: 250
-        repeat: false
-        onTriggered: {
-            if (mpvController.isTvMode())
-                root.tvTransitionBlack = false
         }
     }
 
@@ -415,6 +396,8 @@ Window {
             function onGoBack() {
                 if (root.appNavStack.length === 0) return
                 var prev = root.appNavStack.pop()
+                if (!String(prev.source).endsWith("modules/tv/views/Root.qml"))
+                    root.tvTransitionBlack = false
                 root.appCurrentParams = prev.params
                 moduleLoader.setSource(prev.source, { "navParams": prev.params, "navListState": prev.listState || {} })
             }

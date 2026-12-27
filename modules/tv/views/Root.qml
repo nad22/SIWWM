@@ -59,11 +59,18 @@ FocusScope {
         target: mpvController
         function onPlaybackEnded(finalPositionMs, finalDurationMs, reason) {
             if (reason === "eof") {
-                playNext()
+                transitionTimer.start()
             } else {
                 tvRoot.goBack()
             }
         }
+    }
+
+    Timer {
+        id: transitionTimer
+        interval: 100
+        repeat: false
+        onTriggered: tvRoot.playNext()
     }
 
     Component.onCompleted: {
