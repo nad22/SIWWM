@@ -228,10 +228,13 @@ assert.match(normalizedHardwareSource,
     /timedatectl.*set-ntp/,
     "NTP mode must enable or disable system time synchronization");
 
-const clockSettingsSource = fs.readFileSync(path.join(__dirname, "..", "views", "VcrHardwareSettings.qml"), "utf8");
+const clockSettingsSource = fs.readFileSync(path.join(__dirname, "..", "views", "ClockSettings.qml"), "utf8");
 assert.match(clockSettingsSource,
-    /Clock Source[\s\S]*?Manual Clock Hour[\s\S]*?Manual Clock Minute/,
-    "VCR Hardware settings must expose clock source and manual time entry");
+    /Clock Source[\s\S]*?Manual Hour[\s\S]*?Manual Minute/,
+    "Clock settings must expose clock source and manual time entry");
+assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "..", "views", "VcrHardwareSettings.qml"), "utf8"),
+    /Clock Source|Manual Clock|NTP Status/,
+    "VCR Hardware settings must not expose clock controls");
 
 assert.match(remoteSource,
     /interval: 1000[\s\S]*?running: remoteSettings && remoteSettings\.status === "Scanning"/,
