@@ -805,9 +805,6 @@ void MpvController::onProcessFinished() {
     else if (m_lastEndFileReason == "eof") reason = QStringLiteral("eof");
     else                                   reason = QStringLiteral("stopped");
 
-    if (m_tvMode && reason == QLatin1String("eof"))
-        emit tvTransitionStarted();
-
     if (m_headlessMode && m_handoff) {
         if (m_tvMode && reason == QLatin1String("eof")) {
             // Keep the existing DRM/VT handoff for the next TV clip. Releasing

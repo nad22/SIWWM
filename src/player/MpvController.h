@@ -96,7 +96,6 @@ signals:
     // connects one handler and branches on `reason`, so it can never silently drop
     // a case the way an unhandled per-reason signal would.
     void playbackEnded(int finalPositionMs, int finalDurationMs, const QString &reason);
-    void tvTransitionStarted();
 
     void skipRequested();
     // The OSC's SUBTITLE button when the sub is burned into the stream and mpv

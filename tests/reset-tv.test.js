@@ -25,7 +25,6 @@ function makeHarness(initialSource, active) {
     const root = {
         resetPending: false,
         resetTargetTv: false,
-        tvTransitionBlack: false,
         appCurrentParams: {},
         appNavStack: [],
         dismissScreenSaver() {}
@@ -46,7 +45,7 @@ function makeHarness(initialSource, active) {
         },
         vcrHardware: { clearTapeLoaded: () => { state.displayClears++; } }
     };
-    for (const property of ["resetPending", "resetTargetTv", "tvTransitionBlack", "appNavStack", "appCurrentParams"])
+    for (const property of ["resetPending", "resetTargetTv", "appNavStack", "appCurrentParams"])
         Object.defineProperty(context, property, {
             get: () => root[property],
             set: value => { root[property] = value; }
@@ -82,15 +81,6 @@ const tvRootSource = fs.readFileSync(path.join(__dirname, "..", tv), "utf8");
 }
 
 {
-    const test = makeHarness(tv, false);
-    test.root.tvTransitionBlack = true;
-    test.reset("RESET");
-    assert.equal(test.moduleLoader.source, menu);
-    assert.equal(test.root.tvTransitionBlack, false,
-        "returning from TV mode must reveal the UI after a black transition");
-}
-
-{
     const test = makeHarness("modules/local_files/views/Root.qml", true);
     test.reset("RESET");
     assert.equal(test.state.stops, 1);
@@ -122,6 +112,7 @@ const tvRootSource = fs.readFileSync(path.join(__dirname, "..", tv), "utf8");
 }
 
 const hardwareSource = fs.readFileSync(path.join(__dirname, "..", "src", "hardware", "VcrHardwareController.cpp"), "utf8");
+const normalizedHardwareSource = hardwareSource.replace(/\r\n/g, "\n");
 const mainSource = fs.readFileSync(path.join(__dirname, "..", "src", "main.cpp"), "utf8");
 
 assert.equal(hardwareSource.includes('drawText(1, 0, "TV - ORF 1")'), false,
@@ -171,36 +162,18 @@ assert.match(playerSource,
     /if \(m_tvMode && reason == QLatin1String\("eof"\)\)[\s\S]*?emit playbackEnded\(pos, dur, reason\)/,
     "TV EOF must keep the DRM/VT handoff instead of restoring the UI");
 
-assert.match(qmlSource,
-    /property bool tvTransitionBlack: false/,
-    "TV transition overlay state must exist");
-assert.match(normalizedPlayerSource,
-    /emit tvTransitionStarted\(\)/,
-    "TV EOF must emit a dedicated transition signal before playbackEnded");
-assert.doesNotMatch(normalizedPlayerSource,
-    /tvPlaybackStarted/,
-    "TV overlay must not be released by a playback-start timing signal");
-assert.match(qmlSource,
-    /visible: tvTransitionBlack/,
-    "TV transition overlay must cover the UI");
 assert.doesNotMatch(qmlSource,
-    /tvTransitionReleaseTimer|onTvPlaybackStarted/,
-    "TV transition overlay must not have a timed automatic release");
-assert.doesNotMatch(qmlFunction("onPositionChanged"),
-    /tvTransitionBlack = false/,
-    "position updates must not expose the UI before a TV frame is ready");
-assert.match(qmlFunction("finishReset"),
-    /tvTransitionBlack = false/,
-    "resetting back to the UI must clear the transition overlay");
-assert.match(qmlSource,
-    /function onGoBack\(\)[\s\S]*?if \(!String\(prev\.source\)\.endsWith\("modules\/tv\/views\/Root\.qml"\)\)[\s\S]*?root\.tvTransitionBlack = false/,
-    "navigating back from TV mode must reveal the UI");
+    /tvTransitionBlack|tvTransitionOverlay|tvTransitionStarted/,
+    "TV mode must not use an app-level black transition overlay");
+assert.doesNotMatch(normalizedPlayerSource,
+    /emit tvTransitionStarted\(\)|tvPlaybackStarted/,
+    "TV mode must not emit process-transition signals");
 assert.match(tvRootSource,
-    /function onPlaybackEnded\(finalPositionMs, finalDurationMs, reason\)[\s\S]*?if \(reason === "eof"\)\s*\{\s*transitionTimer\.start\(\)/,
-    "TV EOF must defer the next mpv process until after the transition frame");
-assert.match(tvRootSource,
-    /id: transitionTimer[\s\S]*?interval: 100[\s\S]*?onTriggered: tvRoot\.playNext\(\)/,
-    "the next TV clip must start after a black frame has had time to render");
+    /function playPlaylist\(\)[\s\S]*?mpvController\.loadAndPlay\([\s\S]*?, true,[\s\S]*?, true,[\s\S]*extraUrls\)/,
+    "TV mode must launch one looped and shuffled mpv playlist");
+assert.doesNotMatch(tvRootSource,
+    /transitionTimer|playNext\(\)/,
+    "TV mode must not relaunch mpv or use a transition timer for clip EOF");
 
 const settingsSource = fs.readFileSync(path.join(__dirname, "..", "views", "Settings.qml"), "utf8");
 assert.match(settingsSource,
@@ -229,5 +202,36 @@ assert.equal(remoteConfig.remote.name, "VCR_REMOTE");
 assert.equal(remoteConfig.remote.buttons.PLAY, "PLAY_PAUSE");
 assert.equal(remoteConfig.remote.encoder.slow_seek_seconds, 1);
 assert.equal(remoteConfig.remote.encoder.fast_seek_seconds, 10);
+
+assert.match(normalizedHardwareSource,
+    /m_remoteDiscoveryTimer\.setInterval\(10000\)/,
+    "Bluetooth discovery must keep a scan timer active for ten seconds");
+assert.match(normalizedHardwareSource,
+    /power on\\nscan on\\n/,
+    "Bluetooth discovery must start Bluetooth and run scan on");
+assert.match(normalizedHardwareSource, /pairedAddresses\.insert\(address\)/,
+    "Remote discovery must track paired addresses");
+assert.match(normalizedHardwareSource, /listedAddresses\.insert\(address\)/,
+    "Remote discovery must track live scan addresses");
+assert.match(normalizedHardwareSource, /pairedAddresses\.cbegin/,
+    "Remote discovery must merge paired devices outside live scan output");
+assert.match(normalizedHardwareSource,
+    /m_manualClockStartSeconds = 0/,
+    "OLED clock must reset to 00:00 at boot");
+assert.match(normalizedHardwareSource,
+    /m_clockMode == "ntp"[\s\S]*?setManualClock/,
+    "clock rendering and manual time API must support manual and NTP modes");
+assert.match(normalizedHardwareSource,
+    /timedatectl.*set-ntp/,
+    "NTP mode must enable or disable system time synchronization");
+
+const clockSettingsSource = fs.readFileSync(path.join(__dirname, "..", "views", "VcrHardwareSettings.qml"), "utf8");
+assert.match(clockSettingsSource,
+    /Clock Source[\s\S]*?Manual Clock Hour[\s\S]*?Manual Clock Minute/,
+    "VCR Hardware settings must expose clock source and manual time entry");
+
+assert.match(remoteSource,
+    /interval: 1000[\s\S]*?running: remoteSettings && remoteSettings\.status === "Scanning"/,
+    "Remote settings must refresh the device list while scanning");
 
 console.log("RESET TV, OLED, I2S GPIO, TV software decode, Handoff, Remote settings, and TV EOF tests passed");

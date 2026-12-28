@@ -27,6 +27,7 @@
     "dim_timeout_min": 0,
     "clock_show_seconds": true,
     "clock_colon_blink": true,
+    "clock_mode": "manual",
     "pixel_shift_px": 1
   },
   "servos": {

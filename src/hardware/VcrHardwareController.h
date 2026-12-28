@@ -73,6 +73,8 @@ public:
     Q_INVOKABLE bool setServoSetting(const QString &key, double value);
     Q_INVOKABLE QVariantMap getDisplaySettings() const;
     Q_INVOKABLE bool setDisplaySetting(const QString &key, double value);
+    Q_INVOKABLE bool setClockMode(const QString &mode);
+    Q_INVOKABLE bool setManualClock(int hour, int minute, int second = 0);
     Q_INVOKABLE QVariantMap getRemoteSettings() const;
     Q_INVOKABLE bool setRemoteSetting(const QString &key, const QString &value);
     Q_INVOKABLE bool setRemoteNumericSetting(const QString &key, double value);
@@ -120,6 +122,7 @@ private:
     bool setPwmPulse(const QString &channelDir, int pulseUs);
     bool startServo1(int pulseUs, int maxRunMs, bool loading);
     void applyDisplayBrightness(int value);
+    QString getNtpStatus() const;
     bool saveHardwareConfig();
 
     void renderDisplay();
@@ -155,6 +158,8 @@ private:
 
     QTimer m_pollTimer;
     QTimer m_remoteTimer;
+    QTimer m_remoteDiscoveryTimer;
+    QProcess *m_remoteDiscoveryProcess = nullptr;
     QTimer m_servoTimer;
     QTimer m_displayTimer;
 
@@ -173,6 +178,9 @@ private:
     int m_displayPixelShiftPx = 1;
     bool m_clockShowSeconds = true;
     bool m_clockColonBlink = true;
+    QString m_clockMode = "manual";
+    qint64 m_manualClockOriginMs = 0;
+    int m_manualClockStartSeconds = 0;
     int m_displayPixelShiftOffset = 0;
     int m_displayPixelShiftStep = 0;
     bool m_displayDimmed = false;

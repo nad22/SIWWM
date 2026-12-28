@@ -108,6 +108,15 @@ dtparam=audio=off
 
 The SIWWM installer normalizes this block and removes legacy GPIO10 latch entries. GPIO10 remains Reserve1.
 
+## OLED Clock
+
+At application boot, the OLED clock starts at `00:00:00`. Open **Settings > VCR Hardware** and choose either:
+
+- **Manual:** adjust the clock hour and minute. The clock starts from the entered value and advances locally.
+- **NTP:** enable system time synchronization through `timedatectl`. The OLED uses the Raspberry Pi system clock.
+
+The clock source and manual start value are stored in `config/vcr-hardware.json`.
+
 ## Commissioning Checklist
 
 1. Verify Q1 source, drain, and pinout against the datasheet.

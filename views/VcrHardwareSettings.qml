@@ -23,6 +23,10 @@ FocusScope {
         { key: "door_open_hold_sec", label: "Door Hold Time", unit: " s", min: 0, max: 5, step: 0.1, decimals: 1 },
         { key: "eject_max_run_sec", label: "Eject Motor Limit", unit: " s", min: 0.1, max: 10, step: 0.1, decimals: 1 },
         { key: "load_max_run_sec", label: "Load Motor Limit", unit: " s", min: 0.1, max: 30, step: 0.5, decimals: 1 },
+        { key: "clock_mode", label: "Clock Source", unit: "", min: 0, max: 1, step: 1, decimals: 0, group: "display", choice: true },
+        { key: "ntp_status", label: "NTP Status", unit: "", min: 0, max: 0, step: 0, decimals: 0, group: "display", readOnly: true },
+        { key: "manual_clock_hour", label: "Manual Clock Hour", unit: "", min: 0, max: 23, step: 1, decimals: 0, group: "display", manualClock: true },
+        { key: "manual_clock_minute", label: "Manual Clock Minute", unit: "", min: 0, max: 59, step: 1, decimals: 0, group: "display", manualClock: true },
         { key: "clock_show_seconds", label: "Clock Seconds", unit: "", min: 0, max: 1, step: 1, decimals: 0, group: "display" },
         { key: "clock_colon_blink", label: "Clock Colon Blink", unit: "", min: 0, max: 1, step: 1, decimals: 0, group: "display" },
         { key: "sound_enabled", label: "VCR Sounds", unit: "", min: 0, max: 1, step: 1, decimals: 0, group: "display" },
@@ -36,6 +40,8 @@ FocusScope {
         var value = source[row.key]
         if (value === undefined) return 0
         if (row.key === "dim_timeout_min" && Number(value) === 0) return "OFF"
+        if (row.key === "clock_mode") return String(value || "manual").toUpperCase()
+        if (row.key === "ntp_status") return String(value || "UNAVAILABLE")
         if (row.key === "clock_show_seconds" || row.key === "clock_colon_blink" || row.key === "sound_enabled") return Number(value) === 1 ? "ON" : "OFF"
         if (row.decimals === 0) return Math.round(value)
         return Number(value).toFixed(row.decimals)
@@ -44,6 +50,30 @@ FocusScope {
     function changeValue(direction) {
         var row = settingsItems[hardwareList.currentIndex]
         var source = row.group === "display" ? displaySettings : servoSettings
+        if (row.readOnly) return
+        if (row.choice && row.key === "clock_mode") {
+            var mode = String(source.clock_mode || "manual")
+            var nextMode = mode === "manual" ? "ntp" : "manual"
+            displaySettings = Object.assign({}, source, { clock_mode: nextMode })
+            vcrHardware.setClockMode(nextMode)
+            displaySettings = vcrHardware.getDisplaySettings()
+            return
+        }
+        if (row.manualClock) {
+            var hour = Number(source.manual_clock_hour || 0)
+            var minute = Number(source.manual_clock_minute || 0)
+            var second = Number(source.manual_clock_second || 0)
+            if (row.key === "manual_clock_hour") hour = Math.max(0, Math.min(23, hour + direction))
+            if (row.key === "manual_clock_minute") minute = Math.max(0, Math.min(59, minute + direction))
+            displaySettings = Object.assign({}, source, {
+                manual_clock_hour: hour,
+                manual_clock_minute: minute,
+                manual_clock_second: second
+            })
+            vcrHardware.setManualClock(hour, minute, second)
+            displaySettings = vcrHardware.getDisplaySettings()
+            return
+        }
         var current = Number(source[row.key])
         var next = current + direction * row.step
         next = Math.max(row.min, Math.min(row.max, next))

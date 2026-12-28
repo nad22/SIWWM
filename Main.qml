@@ -208,7 +208,6 @@ Window {
 
     // --- SCREEN SAVER STATE ---
     property bool screenSaverActive: false
-    property bool tvTransitionBlack: false
     property string vcrOsdText: ""
 
     Connections {
@@ -277,7 +276,6 @@ Window {
         }
         resetPending = false
         appCurrentParams = {}
-        tvTransitionBlack = false
         if (resetTargetTv) {
             appNavStack = [{ source: "views/ModuleList.qml", params: {}, listState: {} }]
             moduleLoader.setSource("modules/tv/views/Root.qml", { "navParams": {} })
@@ -296,9 +294,6 @@ Window {
     // property), which also resets the idle timer on transitions.
     Connections {
         target: mpvController
-        function onTvTransitionStarted() {
-            root.tvTransitionBlack = true
-        }
         function onPositionChanged(ms) {
             if (ms > 0 && !idleTracker.mpvActive) {
                 idleTracker.mpvActive = true
@@ -310,8 +305,6 @@ Window {
             idleTracker.mpvActive = false
             idleTracker.resetActivity()
             root.dismissScreenSaver()
-            if (reason === "eof" && mpvController.isTvMode())
-                root.tvTransitionBlack = true
             if (root.resetPending) {
                 Qt.callLater(root.finishReset)
                 return
@@ -396,23 +389,10 @@ Window {
             function onGoBack() {
                 if (root.appNavStack.length === 0) return
                 var prev = root.appNavStack.pop()
-                if (!String(prev.source).endsWith("modules/tv/views/Root.qml"))
-                    root.tvTransitionBlack = false
                 root.appCurrentParams = prev.params
                 moduleLoader.setSource(prev.source, { "navParams": prev.params, "navListState": prev.listState || {} })
             }
 
-        }
-    }
-
-    Item {
-        id: tvTransitionOverlay
-        anchors.fill: parent
-        visible: tvTransitionBlack
-        z: 10000
-        Rectangle {
-            anchors.fill: parent
-            color: "#000000"
         }
     }
 

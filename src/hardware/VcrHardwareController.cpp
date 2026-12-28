@@ -723,6 +723,15 @@ void VcrHardwareController::initDisplay() {
     m_displayPixelShiftPx = qBound(0, m_displayConfig.value("pixel_shift_px", 1).toInt(), 4);
     m_clockShowSeconds = m_displayConfig.value("clock_show_seconds", true).toBool();
     m_clockColonBlink = m_displayConfig.value("clock_colon_blink", true).toBool();
+    m_clockMode = m_displayConfig.value("clock_mode", "manual").toString().trimmed().toLower();
+    if (m_clockMode != "ntp")
+        m_clockMode = "manual";
+
+    // The VCR clock intentionally starts at 00:00:00 on every boot.
+    // NTP mode uses the system clock; manual mode continues from 00:00 or a
+    // value entered in VCR Hardware settings.
+    m_manualClockOriginMs = QDateTime::currentMSecsSinceEpoch();
+    m_manualClockStartSeconds = 0;
 #ifdef Q_OS_LINUX
     const int bus = m_displayConfig.value("bus", 1).toInt();
     QString address = m_displayConfig.value("address", "0x3C").toString().trimmed();
@@ -1028,12 +1037,27 @@ void VcrHardwareController::renderDisplay() {
     drawRect(1, 45, 126, 1);
 
     const bool showClock = m_tvMode || m_displayClockMode;
-    const QString timecode = showClock
-        ? QDateTime::currentDateTime().toString(m_clockShowSeconds ? "HH:mm:ss" : "HH:mm")
-        : QString("%1:%2:%3")
-              .arg(m_positionSeconds / 3600 % 24, 2, 10, QLatin1Char('0'))
-              .arg(m_positionSeconds / 60 % 60, 2, 10, QLatin1Char('0'))
-              .arg(m_positionSeconds % 60, 2, 10, QLatin1Char('0'));
+    QString timecode;
+    if (showClock) {
+        if (m_clockMode == "ntp") {
+            timecode = QDateTime::currentDateTime().toString(m_clockShowSeconds ? "HH:mm:ss" : "HH:mm");
+        } else {
+            const qint64 elapsedMs = qMax<qint64>(0, QDateTime::currentMSecsSinceEpoch() - m_manualClockOriginMs);
+            qint64 seconds = m_manualClockStartSeconds + elapsedMs / 1000;
+            seconds %= 24 * 60 * 60;
+            const int hour = int(seconds / 3600);
+            const int minute = int((seconds % 3600) / 60);
+            const int second = int(seconds % 60);
+            timecode = m_clockShowSeconds
+                ? QString::asprintf("%02d:%02d:%02d", hour, minute, second)
+                : QString::asprintf("%02d:%02d", hour, minute);
+        }
+    } else {
+        timecode = QString("%1:%2:%3")
+            .arg(m_positionSeconds / 3600 % 24, 2, 10, QLatin1Char('0'))
+            .arg(m_positionSeconds / 60 % 60, 2, 10, QLatin1Char('0'))
+            .arg(m_positionSeconds % 60, 2, 10, QLatin1Char('0'));
+    }
 
     const bool colonVisible = !showClock || !m_clockColonBlink ||
                               ((QDateTime::currentMSecsSinceEpoch() / 1000) % 2 == 0);
@@ -1611,6 +1635,11 @@ QVariantMap VcrHardwareController::getDisplaySettings() const {
         {"pixel_shift_px", m_displayPixelShiftPx},
         {"clock_show_seconds", m_clockShowSeconds},
         {"clock_colon_blink", m_clockColonBlink},
+        {"clock_mode", m_clockMode},
+        {"manual_clock_hour", (m_manualClockStartSeconds / 3600) % 24},
+        {"manual_clock_minute", (m_manualClockStartSeconds / 60) % 60},
+        {"manual_clock_second", m_manualClockStartSeconds % 60},
+        {"ntp_status", getNtpStatus()}
         {"sound_enabled", m_soundsEnabled},
         {"sound_volume", m_soundsVolume},
         {"eject_sound_delay_ms", m_ejectSoundDelayMs}
@@ -1666,6 +1695,62 @@ bool VcrHardwareController::setDisplaySetting(const QString &key, double value) 
         return false;
     }
     return saveHardwareConfig();
+}
+
+bool VcrHardwareController::setClockMode(const QString &mode) {
+    const QString normalized = mode.trimmed().toLower();
+    if (normalized != "manual" && normalized != "ntp")
+        return false;
+
+    m_clockMode = normalized;
+    m_displayConfig["clock_mode"] = m_clockMode;
+
+#ifdef Q_OS_LINUX
+    if (m_clockMode == "ntp") {
+        QProcess process;
+        process.start("timedatectl", {"set-ntp", "true"});
+        process.waitForFinished(5000);
+    } else {
+        QProcess process;
+        process.start("timedatectl", {"set-ntp", "false"});
+        process.waitForFinished(5000);
+        m_manualClockOriginMs = QDateTime::currentMSecsSinceEpoch();
+        m_manualClockStartSeconds = 0;
+    }
+#endif
+
+    renderDisplay();
+    emit stateChanged();
+    return saveHardwareConfig();
+}
+
+bool VcrHardwareController::setManualClock(int hour, int minute, int second) {
+    hour = qBound(0, hour, 23);
+    minute = qBound(0, minute, 59);
+    second = qBound(0, second, 59);
+    m_clockMode = "manual";
+    m_manualClockStartSeconds = hour * 3600 + minute * 60 + second;
+    m_manualClockOriginMs = QDateTime::currentMSecsSinceEpoch();
+    m_displayConfig["clock_mode"] = "manual";
+    renderDisplay();
+    emit stateChanged();
+    return saveHardwareConfig();
+}
+
+QString VcrHardwareController::getNtpStatus() const {
+#ifdef Q_OS_LINUX
+    QProcess process;
+    process.start("timedatectl", {"show", "--property=NTP", "--property=NTPSynchronized", "--value"});
+    if (process.waitForFinished(3000)) {
+        const QStringList values = QString::fromUtf8(process.readAllStandardOutput())
+            .split(QRegularExpression("\\r?\\n"), Qt::SkipEmptyParts);
+        if (values.size() >= 2)
+            return values.at(0) == "yes" && values.at(1) == "yes" ? QStringLiteral("SYNCED") : QStringLiteral("ENABLED / SYNCING");
+        if (!values.isEmpty())
+            return values.at(0) == "yes" ? QStringLiteral("ENABLED") : QStringLiteral("OFF");
+    }
+#endif
+    return QStringLiteral("UNAVAILABLE");
 }
 
 bool VcrHardwareController::setServoSetting(const QString &key, double value) {
@@ -1812,22 +1897,40 @@ QVariantList VcrHardwareController::getRemoteDevices() {
     const QString paired = run({"paired-devices"});
     const QString all = run({"devices"});
     QSet<QString> pairedAddresses;
+    QHash<QString, QString> knownNames;
     for (const QString &line : paired.split(QRegularExpression("\\r?\\n"))) {
         const QStringList fields = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
-        if (fields.size() >= 2)
-            pairedAddresses.insert(fields.at(1).toUpper());
+        if (fields.size() >= 2) {
+            const QString address = fields.at(1).toUpper();
+            pairedAddresses.insert(address);
+            knownNames[address] = fields.mid(2).join(" ");
+        }
     }
+    QSet<QString> listedAddresses;
     for (const QString &line : all.split(QRegularExpression("\\r?\\n"))) {
         const QStringList fields = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
         if (fields.size() < 2 || fields.at(0).compare("Device", Qt::CaseInsensitive) != 0)
             continue;
         QString name = fields.mid(2).join(" ");
         const QString address = fields.at(1).toUpper();
+        listedAddresses.insert(address);
+        if (knownNames.contains(address) && name.isEmpty())
+            name = knownNames.value(address);
         devices.append(QVariantMap{
             {"address", address},
             {"name", name.isEmpty() ? QStringLiteral("Unknown Device") : name},
             {"paired", pairedAddresses.contains(address)},
             {"selected", address == m_remoteAddress}
+        });
+    }
+    for (auto it = pairedAddresses.cbegin(); it != pairedAddresses.cend(); ++it) {
+        if (listedAddresses.contains(*it))
+            continue;
+        devices.append(QVariantMap{
+            {"address", *it},
+            {"name", knownNames.value(*it, QStringLiteral("Unknown Device"))},
+            {"paired", true},
+            {"selected", *it == m_remoteAddress}
         });
     }
 #else
@@ -1838,16 +1941,52 @@ QVariantList VcrHardwareController::getRemoteDevices() {
 
 void VcrHardwareController::startRemoteDiscovery() {
 #ifdef VCR_BLUETOOTH_AVAILABLE
+    if (!m_remoteDiscoveryProcess) {
+        m_remoteDiscoveryProcess = new QProcess(this);
+        m_remoteDiscoveryProcess->setProcessChannelMode(QProcess::MergedChannels);
+        connect(m_remoteDiscoveryProcess, &QProcess::errorOccurred, this,
+                [this](QProcess::ProcessError) {
+                    m_remoteStatus = "Scan failed";
+                    emit remoteStatusChanged();
+                    if (m_remoteDiscoveryProcess) {
+                        m_remoteDiscoveryProcess->deleteLater();
+                        m_remoteDiscoveryProcess = nullptr;
+                    }
+                });
+    }
+
+    if (m_remoteDiscoveryProcess->state() != QProcess::NotRunning) {
+        m_remoteDiscoveryProcess->kill();
+        m_remoteDiscoveryProcess->waitForFinished(1000);
+    }
+
     m_remoteStatus = "Scanning";
     emit remoteStatusChanged();
-    QProcess *process = new QProcess(this);
-    connect(process, &QProcess::finished, this, [this, process](int, QProcess::ExitStatus) {
-        process->deleteLater();
-        m_remoteStatus = m_remoteAddress.isEmpty() ? QStringLiteral("No device connected") : QStringLiteral("Paired");
+    m_remoteDiscoveryProcess->start("bluetoothctl");
+    if (!m_remoteDiscoveryProcess->waitForStarted(3000)) {
+        m_remoteStatus = "Scan failed";
         emit remoteStatusChanged();
+        return;
+    }
+
+    m_remoteDiscoveryProcess->write("power on\nscan on\n");
+    m_remoteDiscoveryTimer.stop();
+    m_remoteDiscoveryTimer.setSingleShot(true);
+    m_remoteDiscoveryTimer.setInterval(10000);
+    connect(&m_remoteDiscoveryTimer, &QTimer::timeout, this, [this] {
+        if (m_remoteDiscoveryProcess && m_remoteDiscoveryProcess->state() != QProcess::NotRunning) {
+            m_remoteDiscoveryProcess->write("scan off\nexit\n");
+            m_remoteDiscoveryProcess->waitForFinished(3000);
+            m_remoteDiscoveryProcess->deleteLater();
+            m_remoteDiscoveryProcess = nullptr;
+        }
         discoverRemoteAddress();
-    });
-    process->start("bluetoothctl", {"--timeout", "10", "scan", "on"});
+        m_remoteStatus = getRemoteDevices().isEmpty()
+            ? QStringLiteral("Scan complete - no remote found")
+            : QStringLiteral("Scan complete");
+        emit remoteStatusChanged();
+    }, Qt::UniqueConnection);
+    m_remoteDiscoveryTimer.start();
 #else
     m_remoteStatus = "Bluetooth unavailable";
     emit remoteStatusChanged();

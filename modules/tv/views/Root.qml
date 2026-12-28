@@ -22,21 +22,31 @@ FocusScope {
         }
     }
 
-    function playNext() {
+    function playPlaylist() {
         if (playlist.length === 0) {
             tvRoot.goBack()
             return
         }
-        if (randomDeck.length === 0)
-            refillDeck()
 
-        var item = randomDeck.shift()
-        currentPath = item.path
-        console.log("TV starting:", currentPath)
-        var iso = currentPath.toLowerCase().endsWith(".iso")
-        mpvController.loadAndPlay(iso ? "dvd://1" : currentPath, 0.0, 0, -1, [], [], false,
-                                  -1, 0.0, "", false, "tv", false,
-                      [], 0.0, false, iso ? ["--dvd-device=" + currentPath] : [])
+        var urls = []
+        var extraArgs = []
+        var dvdPaths = []
+        for (var i = 0; i < playlist.length; i++) {
+            var path = playlist[i].path
+            var iso = path.toLowerCase().endsWith(".iso")
+            urls.push(iso ? "dvd://1" : path)
+            if (iso)
+                dvdPaths.push("--dvd-device=" + path)
+        }
+
+        currentPath = urls[0]
+        console.log("TV playlist starting:", urls.length, "entries")
+        var extraUrls = urls.slice(1)
+        mpvController.loadAndPlay(urls[0], 0.0, 0, -1, [], [], true,
+                                  -1, 0.0, "", false, "tv", true,
+                                  [], 0.0, false,
+                                  dvdPaths.length > 0 ? dvdPaths : [],
+                                  "", extraUrls)
     }
 
     Keys.onPressed: function(event) {
@@ -58,19 +68,9 @@ FocusScope {
     Connections {
         target: mpvController
         function onPlaybackEnded(finalPositionMs, finalDurationMs, reason) {
-            if (reason === "eof") {
-                transitionTimer.start()
-            } else {
+            if (reason !== "eof")
                 tvRoot.goBack()
-            }
         }
-    }
-
-    Timer {
-        id: transitionTimer
-        interval: 100
-        repeat: false
-        onTriggered: tvRoot.playNext()
     }
 
     Component.onCompleted: {
@@ -81,7 +81,7 @@ FocusScope {
             return
         }
         refillDeck()
-        playNext()
+        playPlaylist()
     }
 
     Rectangle {

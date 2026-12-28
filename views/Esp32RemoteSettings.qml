@@ -136,6 +136,13 @@ FocusScope {
         }
     }
 
+    Timer {
+        interval: 1000
+        repeat: true
+        running: remoteSettings && remoteSettings.status === "Scanning"
+        onTriggered: remoteSettingsRoot.refresh()
+    }
+
     ListView {
         id: remoteList
         model: remoteSettingsRoot.rows
