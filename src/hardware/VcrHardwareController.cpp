@@ -1960,9 +1960,30 @@ void VcrHardwareController::startRemoteDiscovery() {
     m_remoteStatus = "Scanning";
     emit remoteStatusChanged();
 
-    if (!m_remoteDiscoveryProcess)
-        m_remoteDiscoveryProcess = new QProcess(this);
+#ifdef Q_OS_LINUX
+    QProcess rfkill;
+    rfkill.start("rfkill", {"unblock", "bluetooth"});
+    rfkill.waitForFinished(3000);
+
+    QProcess power;
+    power.start("bluetoothctl", {"power", "on"});
+    power.waitForFinished(3000);
+#endif
+
+    if (m_remoteDiscoveryProcess) {
+        m_remoteDiscoveryProcess->disconnect(this);
+        m_remoteDiscoveryProcess->deleteLater();
+    }
+    m_remoteDiscoveryProcess = new QProcess(this);
     m_remoteDiscoveryProcess->setProcessChannelMode(QProcess::MergedChannels);
+
+    connect(m_remoteDiscoveryProcess, &QProcess::errorOccurred, this,
+            [this](QProcess::ProcessError) {
+                m_remoteDiscoveryRunning = false;
+                m_remoteDiscoveryTimer.stop();
+                m_remoteStatus = "Scan failed";
+                emit remoteStatusChanged();
+            });
 
     connect(m_remoteDiscoveryProcess, &QProcess::readyRead, this,
             [this] {

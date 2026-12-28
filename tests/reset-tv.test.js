@@ -230,6 +230,12 @@ assert.match(normalizedHardwareSource,
     /m_remoteDiscoveryRunning[\s\S]*?return;\s*QProcess process/,
     "Bluetooth polling must not overwrite scan status while discovery is active");
 assert.match(normalizedHardwareSource,
+    /rfkill.*unblock.*bluetooth/,
+    "Bluetooth discovery must unblock the Pi adapter");
+assert.match(normalizedHardwareSource,
+    /bluetoothctl.*power.*on/,
+    "Bluetooth discovery must power on the Pi adapter");
+assert.match(normalizedHardwareSource,
     /"bluetoothctl", \{"--timeout", "12", "scan", "on"\}/,
     "Bluetooth discovery must enable and start scanning interactively");
 assert.match(normalizedHardwareSource,
