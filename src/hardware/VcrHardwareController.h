@@ -158,8 +158,7 @@ private:
 
     QTimer m_pollTimer;
     QTimer m_remoteTimer;
-    QTimer m_remoteDiscoveryTimer;
-    QProcess *m_remoteDiscoveryProcess = nullptr;
+    bool m_remoteDiscoveryRunning = false;
     QTimer m_servoTimer;
     QTimer m_displayTimer;
 

@@ -204,11 +204,11 @@ assert.equal(remoteConfig.remote.encoder.slow_seek_seconds, 1);
 assert.equal(remoteConfig.remote.encoder.fast_seek_seconds, 10);
 
 assert.match(normalizedHardwareSource,
-    /m_remoteDiscoveryTimer\.setInterval\(10000\)/,
-    "Bluetooth discovery must keep a scan timer active for ten seconds");
+    /m_remoteDiscoveryRunning/,
+    "Bluetooth discovery must reject a second concurrent scan");
 assert.match(normalizedHardwareSource,
-    /power on\\nscan on\\n/,
-    "Bluetooth discovery must start Bluetooth and run scan on");
+    /--timeout.*10.*scan.*on/,
+    "Bluetooth discovery must run a ten-second batch scan");
 assert.match(normalizedHardwareSource, /pairedAddresses\.insert\(address\)/,
     "Remote discovery must track paired addresses");
 assert.match(normalizedHardwareSource, /listedAddresses\.insert\(address\)/,

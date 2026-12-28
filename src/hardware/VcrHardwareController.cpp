@@ -1941,52 +1941,41 @@ QVariantList VcrHardwareController::getRemoteDevices() {
 
 void VcrHardwareController::startRemoteDiscovery() {
 #ifdef VCR_BLUETOOTH_AVAILABLE
-    if (!m_remoteDiscoveryProcess) {
-        m_remoteDiscoveryProcess = new QProcess(this);
-        m_remoteDiscoveryProcess->setProcessChannelMode(QProcess::MergedChannels);
-        connect(m_remoteDiscoveryProcess, &QProcess::errorOccurred, this,
-                [this](QProcess::ProcessError) {
-                    m_remoteStatus = "Scan failed";
-                    emit remoteStatusChanged();
-                    if (m_remoteDiscoveryProcess) {
-                        m_remoteDiscoveryProcess->deleteLater();
-                        m_remoteDiscoveryProcess = nullptr;
-                    }
-                });
-    }
+    if (m_remoteDiscoveryRunning)
+        return;
 
-    if (m_remoteDiscoveryProcess->state() != QProcess::NotRunning) {
-        m_remoteDiscoveryProcess->kill();
-        m_remoteDiscoveryProcess->waitForFinished(1000);
-    }
-
+    m_remoteDiscoveryRunning = true;
     m_remoteStatus = "Scanning";
     emit remoteStatusChanged();
-    m_remoteDiscoveryProcess->start("bluetoothctl");
-    if (!m_remoteDiscoveryProcess->waitForStarted(3000)) {
+
+    QProcess *process = new QProcess(this);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError) {
+        Q_UNUSED(process);
+        m_remoteDiscoveryRunning = false;
         m_remoteStatus = "Scan failed";
         emit remoteStatusChanged();
-        return;
-    }
-
-    m_remoteDiscoveryProcess->write("power on\nscan on\n");
-    m_remoteDiscoveryTimer.stop();
-    m_remoteDiscoveryTimer.setSingleShot(true);
-    m_remoteDiscoveryTimer.setInterval(10000);
-    connect(&m_remoteDiscoveryTimer, &QTimer::timeout, this, [this] {
-        if (m_remoteDiscoveryProcess && m_remoteDiscoveryProcess->state() != QProcess::NotRunning) {
-            m_remoteDiscoveryProcess->write("scan off\nexit\n");
-            m_remoteDiscoveryProcess->waitForFinished(3000);
-            m_remoteDiscoveryProcess->deleteLater();
-            m_remoteDiscoveryProcess = nullptr;
-        }
+    });
+    connect(process, &QProcess::finished, this, [this, process](int exitCode, QProcess::ExitStatus) {
+        process->deleteLater();
+        m_remoteDiscoveryRunning = false;
         discoverRemoteAddress();
-        m_remoteStatus = getRemoteDevices().isEmpty()
-            ? QStringLiteral("Scan complete - no remote found")
-            : QStringLiteral("Scan complete");
+        m_remoteStatus = exitCode == 0
+            ? (getRemoteDevices().isEmpty()
+               ? QStringLiteral("Scan complete - no remote found")
+               : QStringLiteral("Scan complete"))
+            : QStringLiteral("Scan failed");
         emit remoteStatusChanged();
-    }, Qt::UniqueConnection);
-    m_remoteDiscoveryTimer.start();
+        emit stateChanged();
+    });
+
+    process->start("bluetoothctl", {"--timeout", "10", "scan", "on"});
+    if (!process->waitForStarted(3000)) {
+        m_remoteDiscoveryRunning = false;
+        m_remoteStatus = "Scan failed";
+        emit remoteStatusChanged();
+        process->deleteLater();
+    }
 #else
     m_remoteStatus = "Bluetooth unavailable";
     emit remoteStatusChanged();

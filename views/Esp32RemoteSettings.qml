@@ -99,8 +99,10 @@ FocusScope {
     function runAction(row) {
         if (!row) return
         if (row.action === "scan") {
-            vcrHardware.startRemoteDiscovery()
-            Qt.callLater(refresh)
+            if (remoteSettings.status !== "Scanning") {
+                vcrHardware.startRemoteDiscovery()
+                Qt.callLater(refresh)
+            }
         } else if (row.action === "disconnect") {
             vcrHardware.disconnectRemote()
             refresh()
