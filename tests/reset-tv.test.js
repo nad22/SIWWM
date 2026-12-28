@@ -207,7 +207,7 @@ assert.match(normalizedHardwareSource,
     /m_remoteDiscoveryRunning/,
     "Bluetooth discovery must reject a second concurrent scan");
 assert.match(normalizedHardwareSource,
-    /readyReadStandardOutput[\s\S]*?m_discoveredRemoteDevices/,
+    /QProcess::readyRead[\s\S]*?m_discoveredRemoteDevices/,
     "Bluetooth discovery must parse live Device lines");
 assert.match(normalizedHardwareSource,
     /m_remoteDiscoveryRunning[\s\S]*?return;\s*QProcess process/,
@@ -216,7 +216,7 @@ assert.match(normalizedHardwareSource,
     /power on\\nscan on\\n/,
     "Bluetooth discovery must enable and start scanning interactively");
 assert.match(normalizedHardwareSource,
-    /scan off\\nexit\\n/,
+    /setInterval\(12000\)[\s\S]*?scan off\\nquit\\n/,
     "Bluetooth discovery must stop and exit after the timeout");
 assert.match(normalizedHardwareSource, /pairedAddresses\.insert\(address\)/,
     "Remote discovery must track paired addresses");

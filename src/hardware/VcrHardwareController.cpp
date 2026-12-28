@@ -1966,7 +1966,7 @@ void VcrHardwareController::startRemoteDiscovery() {
         m_remoteDiscoveryProcess = new QProcess(this);
     m_remoteDiscoveryProcess->setProcessChannelMode(QProcess::MergedChannels);
 
-    connect(m_remoteDiscoveryProcess, &QProcess::readyReadStandardOutput, this,
+    connect(m_remoteDiscoveryProcess, &QProcess::readyRead, this,
             [this] {
                 const QString output = QString::fromUtf8(m_remoteDiscoveryProcess->readAllStandardOutput());
                 for (const QString &line : output.split(QRegularExpression("\\r?\\n"))) {
@@ -2005,6 +2005,8 @@ void VcrHardwareController::startRemoteDiscovery() {
 
     connect(m_remoteDiscoveryProcess, &QProcess::finished, this,
             [this](int exitCode, QProcess::ExitStatus) {
+                if (!m_remoteDiscoveryRunning)
+                    return;
                 m_remoteDiscoveryRunning = false;
                 m_remoteDiscoveryTimer.stop();
                 m_remoteDiscoveryProcess->deleteLater();
@@ -2032,10 +2034,36 @@ void VcrHardwareController::startRemoteDiscovery() {
     m_remoteDiscoveryProcess->write("power on\nscan on\n");
     m_remoteDiscoveryTimer.stop();
     m_remoteDiscoveryTimer.setSingleShot(true);
-    m_remoteDiscoveryTimer.setInterval(10000);
+    m_remoteDiscoveryTimer.setInterval(12000);
     connect(&m_remoteDiscoveryTimer, &QTimer::timeout, this, [this] {
-        if (m_remoteDiscoveryProcess && m_remoteDiscoveryProcess->state() != QProcess::NotRunning)
-            m_remoteDiscoveryProcess->write("scan off\nexit\n");
+        if (!m_remoteDiscoveryRunning)
+            return;
+        if (m_remoteDiscoveryProcess && m_remoteDiscoveryProcess->state() != QProcess::NotRunning) {
+            m_remoteDiscoveryProcess->write("scan off\nquit\n");
+            QTimer::singleShot(750, this, [this] {
+                if (!m_remoteDiscoveryRunning)
+                    return;
+                if (m_remoteDiscoveryProcess && m_remoteDiscoveryProcess->state() != QProcess::NotRunning) {
+                    m_remoteDiscoveryProcess->terminate();
+                    if (!m_remoteDiscoveryProcess->waitForFinished(750)
+                        && m_remoteDiscoveryProcess->state() != QProcess::NotRunning)
+                        m_remoteDiscoveryProcess->kill();
+                }
+
+                m_remoteDiscoveryRunning = false;
+                m_remoteDiscoveryTimer.stop();
+                if (m_remoteDiscoveryProcess) {
+                    m_remoteDiscoveryProcess->deleteLater();
+                    m_remoteDiscoveryProcess = nullptr;
+                }
+                const QVariantList devices = getRemoteDevices();
+                m_remoteStatus = devices.isEmpty()
+                    ? QStringLiteral("Scan complete - no remote found")
+                    : QStringLiteral("Scan complete");
+                emit remoteStatusChanged();
+                emit stateChanged();
+            });
+        }
     }, Qt::UniqueConnection);
     m_remoteDiscoveryTimer.start();
 #else
