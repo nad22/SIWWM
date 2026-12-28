@@ -1639,7 +1639,7 @@ QVariantMap VcrHardwareController::getDisplaySettings() const {
         {"manual_clock_hour", (m_manualClockStartSeconds / 3600) % 24},
         {"manual_clock_minute", (m_manualClockStartSeconds / 60) % 60},
         {"manual_clock_second", m_manualClockStartSeconds % 60},
-        {"ntp_status", getNtpStatus()}
+        {"ntp_status", getNtpStatus()},
         {"sound_enabled", m_soundsEnabled},
         {"sound_volume", m_soundsVolume},
         {"eject_sound_delay_ms", m_ejectSoundDelayMs}

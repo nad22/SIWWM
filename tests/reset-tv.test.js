@@ -222,6 +222,9 @@ assert.match(normalizedHardwareSource,
     /m_clockMode == "ntp"[\s\S]*?setManualClock/,
     "clock rendering and manual time API must support manual and NTP modes");
 assert.match(normalizedHardwareSource,
+    /\{"ntp_status", getNtpStatus\(\)\},\s*\{"sound_enabled", m_soundsEnabled\}/,
+    "display settings initializer must separate ntp_status and sound_enabled entries");
+assert.match(normalizedHardwareSource,
     /timedatectl.*set-ntp/,
     "NTP mode must enable or disable system time synchronization");
 
