@@ -1907,10 +1907,17 @@ QVariantList VcrHardwareController::getRemoteDevices() {
     QSet<QString> listedAddresses;
     for (const QString &line : all.split(QRegularExpression("\\r?\\n"))) {
         const QStringList fields = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
-        if (fields.size() < 2 || fields.at(0).compare("Device", Qt::CaseInsensitive) != 0)
+        int addressIndex = -1;
+        for (int i = 0; i < fields.size(); ++i) {
+            if (fields.at(i).contains(QRegularExpression("^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$"))) {
+                addressIndex = i;
+                break;
+            }
+        }
+        if (addressIndex < 0)
             continue;
-        QString name = fields.mid(2).join(" ");
-        const QString address = fields.at(1).toUpper();
+        QString name = fields.mid(addressIndex + 1).join(" ");
+        const QString address = fields.at(addressIndex).toUpper();
         listedAddresses.insert(address);
         if (knownNames.contains(address) && name.isEmpty())
             name = knownNames.value(address);
@@ -2127,7 +2134,7 @@ void VcrHardwareController::disconnectRemote() {
 
 void VcrHardwareController::reconnectRemote() {
     discoverRemoteAddress();
-    m_remoteStatus = m_remoteAddress.isEmpty() ? QStringLiteral("No device paired") : QStringLiteral("Connecting");
+    m_remoteStatus = m_remoteAddress.isEmpty() ? QStringLiteral("Ready - no paired remote") : QStringLiteral("Connecting");
     emit remoteStatusChanged();
 }
 
@@ -2284,7 +2291,7 @@ void VcrHardwareController::initRemote() {
     m_remoteName = m_remoteConfig.value("name", "VCR_REMOTE").toString();
     m_remoteChannel = m_remoteConfig.value("channel", 1).toInt();
     m_remoteAvailable = true;
-    m_remoteStatus = "Searching";
+    m_remoteStatus = "Ready";
     emit remoteStatusChanged();
     discoverRemoteAddress();
 }
@@ -2311,7 +2318,7 @@ void VcrHardwareController::discoverRemoteAddress() {
             return;
         }
     }
-    m_remoteStatus = "No paired device";
+    m_remoteStatus = "Ready - no paired remote";
     emit remoteStatusChanged();
 #endif
 }

@@ -207,6 +207,9 @@ assert.match(remoteScanSource,
 assert.doesNotMatch(remoteScanSource,
     /Pair:|Map CHAPTER|Map SEEK|Map OK/,
     "remote scan page must not mix mappings or prompt text into the device list");
+assert.match(remoteScanSource,
+    /list\.push\(\{ id: "back", label: "Back", backAction: true \}\)/,
+    "Back must be appended after discovered devices");
 
 const remoteHeaderSource = fs.readFileSync(path.join(__dirname, "..", "src", "hardware", "VcrHardwareController.h"), "utf8");
 assert.match(remoteHeaderSource, /getRemoteDevices/, "hardware controller must expose remote device discovery");
@@ -225,6 +228,12 @@ assert.match(normalizedHardwareSource,
     "Bluetooth discovery must reject a second concurrent scan");
 assert.match(normalizedHardwareSource,
     /QProcess::readyRead[\s\S]*?\[0-9A-Fa-f\]\{2\}\(:\[0-9A-Fa-f\]\{2\}\)\{5\}[\s\S]*?m_discoveredRemoteDevices/,
+    "Bluetooth discovery must parse live Device lines");
+assert.match(normalizedHardwareSource,
+    /addressIndex[\s\S]*?addressIndex \+ 1[\s\S]*?devices\.append/,
+    "Bluetooth devices must find a MAC anywhere in output and be appended");
+assert.match(remoteScanSource,
+    /list\.push\(\{ id: "back", label: "Back", backAction: true \}\)/,
     "Bluetooth discovery must parse live Device lines");
 assert.match(normalizedHardwareSource,
     /m_remoteDiscoveryRunning[\s\S]*?return;\s*QProcess process/,
