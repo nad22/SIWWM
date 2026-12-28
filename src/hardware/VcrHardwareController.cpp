@@ -1923,6 +1923,19 @@ QVariantList VcrHardwareController::getRemoteDevices() {
             {"selected", address == m_remoteAddress}
         });
     }
+    for (const QVariant &live : m_discoveredRemoteDevices) {
+        const QVariantMap liveMap = live.toMap();
+        const QString address = liveMap.value("address").toString().toUpper();
+        if (address.isEmpty() || listedAddresses.contains(address) || pairedAddresses.contains(address))
+            continue;
+        listedAddresses.insert(address);
+        devices.append(QVariantMap{
+            {"address", address},
+            {"name", liveMap.value("name", QStringLiteral("Unknown Device"))},
+            {"paired", false},
+            {"selected", address == m_remoteAddress}
+        });
+    }
     for (auto it = pairedAddresses.cbegin(); it != pairedAddresses.cend(); ++it) {
         if (listedAddresses.contains(*it))
             continue;
@@ -1945,37 +1958,86 @@ void VcrHardwareController::startRemoteDiscovery() {
         return;
 
     m_remoteDiscoveryRunning = true;
+    m_discoveredRemoteDevices.clear();
     m_remoteStatus = "Scanning";
     emit remoteStatusChanged();
 
-    QProcess *process = new QProcess(this);
-    process->setProcessChannelMode(QProcess::MergedChannels);
-    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError) {
-        Q_UNUSED(process);
-        m_remoteDiscoveryRunning = false;
-        m_remoteStatus = "Scan failed";
-        emit remoteStatusChanged();
-    });
-    connect(process, &QProcess::finished, this, [this, process](int exitCode, QProcess::ExitStatus) {
-        process->deleteLater();
-        m_remoteDiscoveryRunning = false;
-        discoverRemoteAddress();
-        m_remoteStatus = exitCode == 0
-            ? (getRemoteDevices().isEmpty()
-               ? QStringLiteral("Scan complete - no remote found")
-               : QStringLiteral("Scan complete"))
-            : QStringLiteral("Scan failed");
-        emit remoteStatusChanged();
-        emit stateChanged();
-    });
+    if (!m_remoteDiscoveryProcess)
+        m_remoteDiscoveryProcess = new QProcess(this);
+    m_remoteDiscoveryProcess->setProcessChannelMode(QProcess::MergedChannels);
 
-    process->start("bluetoothctl", {"--timeout", "10", "scan", "on"});
-    if (!process->waitForStarted(3000)) {
+    connect(m_remoteDiscoveryProcess, &QProcess::readyReadStandardOutput, this,
+            [this] {
+                const QString output = QString::fromUtf8(m_remoteDiscoveryProcess->readAllStandardOutput());
+                for (const QString &line : output.split(QRegularExpression("\\r?\\n"))) {
+                    const QString clean = line.trimmed();
+                    if (!clean.contains("Device "))
+                        continue;
+                    const QStringList fields = clean.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+                    int addressIndex = -1;
+                    for (int i = 0; i < fields.size(); ++i) {
+                        if (fields.at(i).contains(QRegularExpression("^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$"))) {
+                            addressIndex = i;
+                            break;
+                        }
+                    }
+                    if (addressIndex < 0)
+                        continue;
+                    const QString address = fields.at(addressIndex).toUpper();
+                    QString name = fields.mid(addressIndex + 1).join(" ");
+                    if (name.isEmpty())
+                        name = "Unknown Device";
+                    bool replaced = false;
+                    for (int i = 0; i < m_discoveredRemoteDevices.size(); ++i) {
+                        QVariantMap map = m_discoveredRemoteDevices.at(i).toMap();
+                        if (map.value("address").toString().compare(address, Qt::CaseInsensitive) == 0) {
+                            map["name"] = name;
+                            m_discoveredRemoteDevices[i] = map;
+                            replaced = true;
+                            break;
+                        }
+                    }
+                    if (!replaced)
+                        m_discoveredRemoteDevices.append(QVariantMap{{"address", address}, {"name", name}});
+                    emit remoteStatusChanged();
+                }
+            });
+
+    connect(m_remoteDiscoveryProcess, &QProcess::finished, this,
+            [this](int exitCode, QProcess::ExitStatus) {
+                m_remoteDiscoveryRunning = false;
+                m_remoteDiscoveryTimer.stop();
+                m_remoteDiscoveryProcess->deleteLater();
+                m_remoteDiscoveryProcess = nullptr;
+                const QVariantList devices = getRemoteDevices();
+                m_remoteStatus = exitCode == 0
+                    ? (devices.isEmpty()
+                       ? QStringLiteral("Scan complete - no remote found")
+                       : QStringLiteral("Scan complete"))
+                    : QStringLiteral("Scan failed");
+                emit remoteStatusChanged();
+                emit stateChanged();
+            });
+
+    m_remoteDiscoveryProcess->start("bluetoothctl");
+    if (!m_remoteDiscoveryProcess->waitForStarted(3000)) {
         m_remoteDiscoveryRunning = false;
         m_remoteStatus = "Scan failed";
         emit remoteStatusChanged();
-        process->deleteLater();
+        m_remoteDiscoveryProcess->deleteLater();
+        m_remoteDiscoveryProcess = nullptr;
+        return;
     }
+
+    m_remoteDiscoveryProcess->write("power on\nscan on\n");
+    m_remoteDiscoveryTimer.stop();
+    m_remoteDiscoveryTimer.setSingleShot(true);
+    m_remoteDiscoveryTimer.setInterval(10000);
+    connect(&m_remoteDiscoveryTimer, &QTimer::timeout, this, [this] {
+        if (m_remoteDiscoveryProcess && m_remoteDiscoveryProcess->state() != QProcess::NotRunning)
+            m_remoteDiscoveryProcess->write("scan off\nexit\n");
+    }, Qt::UniqueConnection);
+    m_remoteDiscoveryTimer.start();
 #else
     m_remoteStatus = "Bluetooth unavailable";
     emit remoteStatusChanged();
@@ -2197,6 +2259,8 @@ void VcrHardwareController::initRemote() {
 
 void VcrHardwareController::discoverRemoteAddress() {
 #ifdef VCR_BLUETOOTH_AVAILABLE
+    if (m_remoteDiscoveryRunning)
+        return;
     QProcess process;
     process.start("bluetoothctl", {"paired-devices"});
     if (!process.waitForFinished(3000))
@@ -2323,7 +2387,8 @@ void VcrHardwareController::pollRemote() {
         return;
 #ifdef VCR_BLUETOOTH_AVAILABLE
     if (m_remoteAddress.isEmpty()) {
-        discoverRemoteAddress();
+        if (!m_remoteDiscoveryRunning)
+            discoverRemoteAddress();
         return;
     }
     if (m_remoteSocket < 0) {
