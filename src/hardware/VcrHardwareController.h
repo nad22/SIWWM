@@ -18,6 +18,7 @@ class VcrHardwareController : public QObject {
     Q_PROPERTY(bool displayAvailable READ displayAvailable NOTIFY stateChanged)
     Q_PROPERTY(bool servosAvailable READ servosAvailable NOTIFY stateChanged)
     Q_PROPERTY(bool remoteAvailable READ remoteAvailable NOTIFY stateChanged)
+    Q_PROPERTY(QString remoteStatus READ remoteStatus NOTIFY remoteStatusChanged)
     Q_PROPERTY(bool loadSwitchActive READ loadSwitchActive NOTIFY stateChanged)
     Q_PROPERTY(bool loadEndstopActive READ loadEndstopActive NOTIFY stateChanged)
     Q_PROPERTY(bool tapeLoaded READ tapeLoaded NOTIFY stateChanged)
@@ -45,6 +46,7 @@ public:
     bool displayAvailable() const { return m_displayAvailable; }
     bool servosAvailable() const { return m_servosAvailable; }
     bool remoteAvailable() const { return m_remoteAvailable; }
+    QString remoteStatus() const { return m_remoteStatus; }
     bool loadSwitchActive() const { return m_loadSwitchActive; }
     bool loadEndstopActive() const { return m_loadEndstopActive; }
     bool tapeLoaded() const { return m_tapeLoaded; }
@@ -71,12 +73,23 @@ public:
     Q_INVOKABLE bool setServoSetting(const QString &key, double value);
     Q_INVOKABLE QVariantMap getDisplaySettings() const;
     Q_INVOKABLE bool setDisplaySetting(const QString &key, double value);
+    Q_INVOKABLE QVariantMap getRemoteSettings() const;
+    Q_INVOKABLE bool setRemoteSetting(const QString &key, const QString &value);
+    Q_INVOKABLE bool setRemoteNumericSetting(const QString &key, double value);
+    Q_INVOKABLE bool setRemoteButtonMapping(const QString &command, const QString &action);
+    Q_INVOKABLE QVariantList getRemoteDevices();
+    Q_INVOKABLE void startRemoteDiscovery();
+    Q_INVOKABLE void pairRemoteDevice(const QString &address);
+    Q_INVOKABLE void forgetRemoteDevice(const QString &address);
+    Q_INVOKABLE void disconnectRemote();
+    Q_INVOKABLE void reconnectRemote();
 
 signals:
     void stateChanged();
     void actionRequested(const QString &action);
     void actionReleased(const QString &action);
     void osdRequested(const QString &text);
+    void remoteStatusChanged();
 
 private slots:
     void pollHardware();
@@ -208,6 +221,7 @@ private:
     QString m_remoteName = "VCR_REMOTE";
     QString m_remoteAddress;
     int m_remoteChannel = 1;
+    QString m_remoteStatus = "Checking";
     int m_remoteSocket = -1;
     QString m_remoteRxBuffer;
     qint64 m_lastRemoteReconnectMs = 0;

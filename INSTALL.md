@@ -1,210 +1,65 @@
-# SIWWM auf dem Raspberry Pi installieren
+# SIWWM Installation
 
-Diese Anleitung installiert SIWWM auf Raspberry Pi OS Lite (64-Bit), einschließlich NFC, GPIO-Tasten, OLED, Servos und ESP32-Bluetooth-Fernbedienung. Kodi und LibreELEC werden nicht benötigt.
+SIWWM combines the 240-MP media application with Raspberry Pi VCR hardware: GPIO controls, an SSD1309 OLED, servos, I2S audio, NFC readers, an ESP32 Bluetooth remote, and a hardware power latch.
 
-Wenn Raspberry Pi OS bereits eingerichtet ist, beginne direkt bei Schritt 5. Hardware-Overlays müssen bei allen Installationen aktiviert werden.
+See [Hardware Parts](docs/10-hardware.md), [Wiring and Commissioning](docs/50-wiring.md), [Servo Configuration](docs/40-servos.md), and [ESP32 Remote](docs/60-esp32-remote.md) before wiring hardware.
 
-### Requirements
+## Supported Raspberry Pi Setup
 
-- Raspberry Pi 4B
-- Raspberry Pi OS Lite (64-Bit)
-- SSD oder SD-Karte mit mindestens 4 GB
-- SSD1309-OLED über I2C
-- Servos an GPIO12/GPIO13 über Hardware-PWM
-- GPIO-Taster und LOAD-/LOAD_STOP-Endschalter
-- Optional: PN532 oder PC/SC-NFC-Leser
-- Optional: ESP32-Fernbedienung `VCR_REMOTE`
-- Internetverbindung für die Installation
-- Tastatur für die Ersteinrichtung
-- Raspberry Pi OS Lite; SIWWM ersetzt weder das Betriebssystem noch Kodi
+- Raspberry Pi 4
+- Raspberry Pi OS Lite 64-bit
+- SSD or microSD storage
+- SSH access and network connectivity
+- Power supply sufficient for the Pi and attached hardware
 
-### Optional
+SIWWM does not require Kodi or LibreELEC.
 
-- CRT-Fernseher mit Composite-Ausgang
-- USB-Tastatur oder USB-Gamecontroller
-- ESP32-Fernbedienung `VCR_REMOTE`
-- PN532- oder PC/SC-NFC-Leser
+## Prepare Raspberry Pi OS
 
-Controller werden über SDL erkannt. Falls ein Controller nicht erscheint, füge den Benutzer zur `input`-Gruppe hinzu:
+1. Write Raspberry Pi OS Lite 64-bit with Raspberry Pi Imager.
+2. Configure hostname, user, network, and SSH during image customization.
+3. Boot the Pi and connect by SSH.
+4. Run `sudo raspi-config`.
+5. Enable auto-login if SIWWM should start at boot.
+6. Expand storage and reboot.
+
+## Install SIWWM
 
 ```bash
-sudo usermod -aG input $USER
-sudo reboot
+bash <(curl -fsSL https://github.com/nad22/SIWWM/releases/latest/download/install.sh)
 ```
 
-### Steps
+The installer installs dependencies, installs the SIWWM release, configures hardware overlays, and optionally creates a systemd autostart service.
 
-1) Write RaspberryPi OS Lite (64-bit) to an SD Card
+After installation:
 
-    I reccomend using [Raspberry Pi Imager](https://www.raspberrypi.com/software/), it handles everything from OS selection to preconfiguring networking and user set up in nice simple flow
+```bash
+siwwm
+```
 
-    Here is what you should select for OS if using Raspberry Pi Imager:
+For autostart logs:
 
-    | OS > Raspberry Pi OS (other) | Raspberry Pi OS Lite (64-bit) |
-    | --- | --- |
-    | <img src="https://github.com/user-attachments/assets/bb9f7a47-12b7-4580-abf4-ec8ad22153ba" /> | <img src="https://github.com/user-attachments/assets/30c39fce-99f8-48c9-9ad0-2b39b52690c1" /> |
+```bash
+sudo journalctl -u siwwm -f
+```
 
-    I would also suggest filling out Hostname, User and Wifi in the customization section and enabling SSH there as it will save you from having to set those up manually later.
+## Hardware Configuration
 
-2) After the write is complete, reconnect the card to your PC and update your config.txt to one of the following (please make sure to choose the one that best matches your TV):
+Runtime hardware settings are in `config/vcr-hardware.json`:
 
-    **Option 1: For composite out on a CRT TV (NTSC)...**
-    ```
-    # --- Global ---
-    auto_initramfs=1
-    disable_splash=1
-    disable_overscan=1
-    dtparam=audio=off
+- `buttons`: GPIO names and pin assignments
+- `display`: SSD1309 bus, address, brightness, and clock layout
+- `servos`: PWM channels and pulse/angle values
+- `sounds`: I2S sound device
+- `remote`: ESP32 Bluetooth name and RFCOMM channel
 
-    # Composite
-    enable_tvout=1
-    sdtv_mode=0      # 0 = NTSC, 2 = PAL
-    sdtv_aspect=1    # 1 = 4:3
+Do not put GPIO4 or GPIO11 in the button map. GPIO18/19/21 are reserved for I2S. GPIO12/13 are reserved for servo PWM.
 
-    # --- Pi 3B ---
-    [pi3]
+## Raspberry Pi Firmware Configuration
 
-    # Drivers & Video
-    dtoverlay=vc4-fkms-v3d,cma-256
+The SIWWM installer normalizes `/boot/firmware/config.txt` or `/boot/config.txt` to one consolidated hardware block:
 
-    # Overclocking
-    over_voltage=4
-    arm_freq=1300
-    core_freq=450
-    sdram_freq=500
-
-    # --- Pi 3B+ ---
-    [pi3+]
-
-    # Drivers & Video
-    dtoverlay=vc4-fkms-v3d,cma-256
-
-    # Overclocking
-    over_voltage=2
-    arm_freq=1500
-    core_freq=500
-    sdram_freq=500
-
-    # --- Pi 4B ---
-    [pi4]
-
-    # Drivers & Video
-    dtoverlay=vc4-fkms-v3d,cma-256
-    dtoverlay=rpivid-v4l2
-
-    # Overclocking
-    over_voltage=2
-    arm_freq=1750
-    gpu_freq=600
-
-    # --- Pi 5 ---
-    [pi5]
-
-    # Drivers & Video
-    dtoverlay=vc4-kms-v3d,cma-512,composite=1
-    
-    # --- Global ---
-    [all]
-    dtparam=i2c_arm=on
-    dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
-    ```
-
-    or **Option 2: for HDMI out on a modern TV...**
-    ```
-    # --- Global ---
-    auto_initramfs=1
-    disable_splash=1
-    disable_overscan=1
-    dtparam=audio=off
-
-    # HDMI
-    display_auto_detect=1
-    hdmi_force_hotplug=1
-
-    # --- Pi 3B ---
-    [pi3]
-
-    # Drivers & Video
-    dtoverlay=vc4-fkms-v3d,cma-256
-
-    # Overclocking
-    over_voltage=4
-    arm_freq=1300
-    core_freq=450
-    sdram_freq=500
-
-    # --- Pi 3B+ ---
-    [pi3+]
-
-    # Drivers & Video
-    dtoverlay=vc4-fkms-v3d,cma-256
-
-    # Overclocking
-    over_voltage=2
-    arm_freq=1500
-    core_freq=500
-    sdram_freq=500
-
-    # --- Pi 4B ---
-    [pi4]
-
-    # Drivers & Video
-    dtoverlay=vc4-fkms-v3d,cma-256
-    dtoverlay=rpivid-v4l2
-
-    # Overclocking
-    over_voltage=2
-    arm_freq=1750
-    gpu_freq=600
-
-    # --- Pi 5 ---
-    [pi5]
-
-    # Drivers & Video
-    dtoverlay=vc4-kms-v3d
-    
-    # --- Global ---
-    [all]
-    dtparam=i2c_arm=on
-    dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
-    ```
-
-3) Place the SD card in your Raspberry Pi and let it run through its first boot sequence
-
-    - Raspberry Pi OS Lite does **not** boot to a desktop. On first boot you may see boot log text, a text login console, or sometimes just a blinking cursor for a bit while it finishes booting.
-
-4) Once complete, SSH in and run `sudo raspi-config`
-
-    - If you set the hostname/user in Raspberry Pi Imager, SSH should usually be as simple as `ssh your-user@your-hostname.local`
-    - If `.local` doesn't resolve on your network, use the Pi's IP address instead (`ssh your-user@192.168.x.x`). You can find it in your router's client list or on the Pi itself with `hostname -I`
-
-    - Turn on Auto Login: `System Options > Auto Login > Yes`
-    - Expand filesystem: `Advanced Options > Expand Filesystem > Yes`
-    - Select Finish and allow the Raspberry Pi to reboot
-
-5) After that completes SSH in again and run the following to install the latest version of SIWWM
-
-    ```bash
-    bash <(curl -fsSL https://github.com/nad22/SIWWM/releases/latest/download/install.sh)
-    ```
-
-    This will install all of the needed dependencies (note: over WiFi it will take about 20 mins to complete) 
-
-    **Optional** 
-    - You will get an option at the end of the install script that asks: `Install systemd autostart service? [y/N]` 
-    - If you type `Y` and press enter it will set up SIWWM to autostart when your Raspberry Pi boots.
-    - If you choose that option please make sure to enter your primary user for the pi at the next prompt.  If you don't provide one it will set it up for the `Pi` user.
-    - If you ever need to inspect the autostart logs later, use `sudo journalctl -u siwwm -f`
-
-At this point you can type `siwwm` at any time to start up the app. The SIWWM launcher starts the compatible `240mp` binary internally.
-
-### Hardware aktivieren
-
-Die Servoausgänge GPIO12 und GPIO13 und die analoge Onboard-Audioausgabe nutzen dieselben PWM-Kanäle. Der Installer deaktiviert daher Onboard-Audio; HDMI-Audio bleibt verfügbar. Für Composite-Video ist eine separate Audioausgabe erforderlich.
-
-Bei einer bestehenden Installation normalisiert der Installer einmalig die SIWWM-Hardwareblöcke und entfernt doppelte oder veraltete GPIO10-/GPIO4-/Shutdown-Einträge. Der finale Hardwareblock lautet:
-
-```text
+```ini
 [all]
 dtparam=i2c_arm=on
 dtoverlay=hifiberry-dac
@@ -213,115 +68,125 @@ dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
 gpio=4=op,dh
 dtoverlay=gpio-poweroff,gpiopin=4,active_low=1
 dtoverlay=gpio-shutdown,gpio_pin=11,active_low=1,gpio_pull=up,debounce=100
-# SIWWM: reserve hardware PWM for servos
 dtparam=audio=off
 ```
 
-GPIO10 ist danach keine Power-Latch-Leitung mehr. Reserve1 kann in `config/vcr-hardware.json` auf GPIO10 liegen.
+GPIO4 is the latch hold/output and GPIO11 is the shutdown input. GPIO10 remains Reserve1 and is not a latch pin.
 
-After the first reboot, activate the installed VCR hardware:
+Reboot after installation:
 
 ```bash
 sudo reboot
-bash scripts/setup-nfc-reader.sh
-bluetoothctl
 ```
 
-In `bluetoothctl`, pair and trust the ESP32 remote named `VCR_REMOTE`. Then verify the hardware configuration:
+## Display and Audio
+
+Verify I2C:
 
 ```bash
 ls -l /dev/i2c-1
+```
+
+Verify PWM:
+
+```bash
 cat /sys/class/pwm/pwmchip0/npwm
 ```
 
-The `config/vcr-hardware.json` file in the SIWWM installation/data source maps the GPIO pins, OLED address, PWM channels and Bluetooth remote. Do not enable the GPIO pins with Kodi or LibreELEC services; SIWWM reads them directly.
+Verify ALSA cards:
 
-### Post Install
+```bash
+aplay -l
+cat /proc/asound/cards
+```
 
-**Modules**
+For an I2S amplifier, the default SIWWM sound device is:
 
-- The Local Files module will be enabled by default and you can open settings to enable any other modules you would like to display.  
-- Existing SIWWM modules can be enabled in Settings.
+```text
+plughw:CARD=sndrpihifiberry,DEV=0
+```
 
-**CRT Ouput**
+For CRT composite output, use the appropriate Raspberry Pi TV-out `config.txt` settings. `monitorpixelaspect` in an mpv configuration can compensate for NTSC/PAL pixel aspect ratios. A starting value is `0.888889`, adjusted after testing with a 4:3 pattern.
 
-- If video playback looks like its slightly squeezed/stretched then please try these steps:
-    - create an `mpv.conf` file in `~/.config/mpv`
-    - in that file add a line with the following
-        ```
-        monitorpixelaspect=0.888889
-        ```
-- By default, mpv assumes your display has square pixels (a ratio of 1). But for CRT output that ratio can distort the output slightly.
-- `monitorpixelaspect` tells MPV how to set the pixel aspect ratio (PAR) for your particular CRT and `0.888889` is a good starting ratio to try to address that distortion.
-- If that specific ratio doesn't look as you'd like on your CRT then please feel free to tweak it to best work for your set up using a 4:3 test pattern (I recommend adding one to the local files media directory for easy access if you need it).
-- Adjust `monitorpixelaspect` as needed for the connected CRT and NTSC/PAL output mode.
+## NFC Reader
 
-**Audio**
+For PN532 or PC/SC readers:
 
-- If analog / composite audio is unusually quiet:** 
-    - Run `amixer sset PCM 100%`
-    - If that solves it and you want to keep the level across reboots, run `sudo alsactl store`
-- If there is no audio at all:** 
-    - ALSA's `default` device resolves to whichever sound card enumerated first and sometimes that may not be the one your audio is actually plugged into, which will result in missing audio.
-    - To see the cards your Pi enumerated run `cat /proc/asound/cards` (or `aplay -l`).  The short name in brackets is the card id you'll in one of the options below.  The ids you see will also depend on which config.txt from step 2 you used. (the Pi 3 / Pi 4 run fake KMS where analog / composite audio shows up as `Headphones`, while the Pi 5 blocks run Full KMS where HDMI audio shows up as `vc4hdmi0` and `vc4hdmi1`).  Any USB audio devices you've attached will have their own entries too, so please read the ids off your own Pi vs copying from here.
-    - Once you have the ID for your audio device there are two options to fix it, please pick whichever fits your setup best:
-        - **Option 1: change the default at the OS level**
-            - Create `/etc/asound.conf` to set the card that ALSA should treat as the default, substituting the card id you read above:
+```bash
+bash scripts/setup-nfc-reader.sh
+```
 
-                ```
-                defaults.pcm.card "your-card-id"
-                defaults.ctl.card "your-card-id"
-                ```
-            - Every program on the Pi picks this up (not just SIWWM) so this is recommened if you want to set audio output for all applications you have running on your OS.  This works on Raspberry Pi OS Lite (the image these steps use), where plain ALSA is in charge of the `default` device.  If you are running a Desktop image instead then PipeWire typically owns `default` and you should pick your output there rather than in `/etc/asound.conf`.
-        - **Option 2: change it for mpv only**
-            - Create (or add to your existing) `~/.config/mpv/mpv.conf` and add a single line naming the device:
-                ```
-                audio-device=alsa/plughw:CARD=your-card-id,DEV=0
-                ```
-            - Run `mpv --audio-device=help` to see the exact device strings mpv will accept and copy the one that matches your audio output device.
-    - In both options the change applies the next time playback starts and will cover every MPV instance that SIWWM launches.
+PN532 USB needs no libpcsc daemon. PC/SC readers such as ACR122U require `pcscd` and `libpcsclite`.
 
-**Exit to Terminal**
+## ESP32 Remote
 
-- If you have the autostart service installed, the Quit dialog gains `Reboot` and `Exit to Terminal` options alongside `Power Off`. `Reboot` restarts the Pi and SIWWM returns through autostart.
-- To get back into SIWWM from that shell:
-    1. (*Recommended*) type `sudo systemctl start siwwm`
-    2. type `sudo reboot` to reboot and start up the device from scratch (which will also restart the autostart service)
-    3. type `siwwm` to relaunch the app unmanaged
+Pair and trust `VCR_REMOTE`:
 
-### Update
+```bash
+sudo bluetoothctl
+agent on
+scan on
+trust <MAC_ADDRESS>
+pair <MAC_ADDRESS>
+connect <MAC_ADDRESS>
+```
 
-**From within the app (recommended):** go to `Settings → Update`, check for updates, download, and choose Apply & Restart. Your settings will be retained.
+Inspect controller logs:
 
-> Installs made before in-app updates were possible need to re-run the install script **once** (just follow the steps below).  Doing that will pick up the new launcher.  There is a check on the Update screen that will let you know if that's the case for you.
+```bash
+sudo journalctl -u siwwm -f
+```
 
-**Via the install script** (also works any time; your settings will be retained):
+## Updates
 
-1) SSH into your Raspberry Pi
-2) Re-run the install script
-    ```bash
-    bash <(curl -fsSL https://github.com/nad22/SIWWM/releases/latest/download/install.sh)
-    ```
-3) When it asks to "`Install systemd autostart service? [y/N]`"
-    - If you already have autostart set up please answer `Y` (that's needed to keep the app files owned by the service user, which in-app updates rely on)
-    - If you don't have autostart installed and want to keep it that way just answer `N`
-    - And if you want to turn on autostart please answer `Y`
-4) Once that completes just run `sudo reboot` and when your pi restarts you'll be on the latest version
+Use **Settings > Update** in SIWWM, or rerun the installer:
 
-### Uninstall
+```bash
+bash <(curl -fsSL https://github.com/nad22/SIWWM/releases/latest/download/install.sh)
+```
 
-1) Remove SIWWM with:
+Existing application settings are retained. If autostart is already installed, answer `Y` when the installer asks to install or refresh the systemd service.
 
-    ```bash
-    sudo rm -rf /opt/siwwm
-    sudo rm /usr/local/bin/siwwm
-    ```
+## macOS ARM
 
-2) If you installed the autostart service and want to remove it then please run the running the following commands:
+For development or a desktop build:
 
-    ```bash
-    sudo systemctl unmask getty@tty1.service autovt@.service
-    sudo systemctl disable siwwm.service
-    sudo rm -f /etc/systemd/system/siwwm.service /etc/systemd/system/siwwm-terminal.service /usr/local/bin/siwwm-stop
-    sudo systemctl daemon-reload
-    ```
+```bash
+brew install cmake qt@6 mpv sdl2
+cmake -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/macos .
+cmake --build build
+APP_ROOT=$(pwd) ./build/240mp.app/Contents/MacOS/240mp
+```
+
+macOS does not initialize the Raspberry Pi GPIO, PWM, OLED, latch, or I2S hardware. It is suitable for application and module development.
+
+## Linux Desktop / SteamOS
+
+Follow [BUILDING.md](BUILDING.md) for x86_64 AppImage and desktop build instructions. Hardware-specific GPIO documentation in this repository applies only to a Raspberry Pi installation.
+
+## Exit and Power Controls
+
+- The `RESET` button switches between UI and TV mode according to the active app navigation state.
+- GPIO11 requests a clean OS shutdown.
+- GPIO4 is released by `gpio-poweroff` when shutdown is complete.
+- Reboot and Exit-to-Terminal options require the systemd service and are described in the application quit dialog.
+
+## Uninstall
+
+```bash
+sudo rm -rf /opt/siwwm
+sudo rm -f /usr/local/bin/siwwm
+sudo systemctl disable --now siwwm.service
+sudo rm -f /etc/systemd/system/siwwm.service /usr/local/bin/siwwm-stop
+sudo systemctl daemon-reload
+```
+
+## Troubleshooting
+
+- **OLED blank:** verify I2C, bus 1, address `0x3C`, and `/dev/i2c-1`.
+- **Buttons missing:** verify `gpioget`, BCM pin assignments, pull-ups, and GPIO reservations.
+- **Servo unavailable:** verify `pwm-2chan`, `/sys/class/pwm/pwmchip0`, and servo power.
+- **NFC not detected:** rerun the reader setup and check permissions or `pcscd`.
+- **Bluetooth remote missing:** pair and trust `VCR_REMOTE` in `bluetoothctl`.
+- **Latch does not hold:** verify GPIO4 immediately rises, Q2 conduction, Q1 gate, common ground, supply voltage, D1 orientation, and absence of R3.
+- **No application at boot:** inspect `sudo journalctl -u siwwm -b` and verify auto-login/service configuration.

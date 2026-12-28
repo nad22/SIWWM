@@ -6,6 +6,24 @@ This fork integrates physical VCR hardware for the Raspberry Pi: GPIO buttons, S
 
 See `config/vcr-hardware.json` for the Raspberry Pi hardware mapping. Hardware access is implemented by `src/hardware/VcrHardwareController.cpp` and is exposed to the Qt/QML application as `vcrHardware`.
 
+## SIWWM Documentation
+
+| Document | Contents |
+| --- | --- |
+| [Project Overview](docs/00-project-overview.md) | SIWWM scope, operating modes, and system boundaries |
+| [Hardware Parts](docs/10-hardware.md) | GPIO, OLED, I2S, NFC, remote, latch, and reserved pins |
+| [Software Architecture](docs/20-software-architecture.md) | Hardware controller, mpv handoff, TV mode, NFC, and configuration |
+| [Servo Configuration](docs/40-servos.md) | PWM channels, pulse values, sequences, limits, and safety |
+| [Wiring and Commissioning](docs/50-wiring.md) | Pin wiring, latch schematic, firmware block, and acceptance tests |
+| [Raspberry Pi Installation](docs/30-installation.md) | OS setup, installer, hardware verification, updates, and troubleshooting |
+| [ESP32 Remote](docs/60-esp32-remote.md) | Firmware pin map, Bluetooth pairing, commands, and debugging |
+| [End-User Installation](INSTALL.md) | Full Raspberry Pi, macOS, and Linux installation instructions |
+| [240-MP Architecture](ARCHITECTURE.md) | Upstream module, navigation, backend, and mpv architecture |
+| [Building](BUILDING.md) | Development builds and release workflow |
+| [Contributing](CONTRIBUTING.md) | Development principles and contribution workflow |
+
+The VCR-RPi hardware project is the source of the physical platform; this repository is the replacement application and should be used as the authority for SIWWM installation and hardware operation.
+
 ---
 
 # 240-MP (upstream base)

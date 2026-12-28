@@ -187,6 +187,12 @@ FocusScope {
         })
         items.push({
             type: "submenu",
+            key: "esp32_remote",
+            label: "ESP32 Remote",
+            moduleId: ""
+        })
+        items.push({
+            type: "submenu",
             key: "software_update",
             label: "Update",
             moduleId: ""
@@ -336,6 +342,8 @@ FocusScope {
                     settingsRoot.navigateTo("views/VcrHardwareSettings.qml", {}, { currentIndex: settingsList.currentIndex })
                 else if (row.key === "remap_controls")
                     settingsRoot.navigateTo("views/RemapControls.qml", {}, { currentIndex: settingsList.currentIndex })
+                else if (row.key === "esp32_remote")
+                    settingsRoot.navigateTo("views/Esp32RemoteSettings.qml", {}, { currentIndex: settingsList.currentIndex })
                 else
                     settingsRoot.navigateTo("views/ModuleSettings.qml", { moduleId: row.moduleId }, { currentIndex: settingsList.currentIndex })
             } else if (row && row.type === "quit") {

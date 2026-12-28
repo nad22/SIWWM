@@ -268,7 +268,7 @@ void VcrHardwareController::loadConfig() {
             m_buttonsConfig = root.value("buttons").toObject().toVariantMap();
             QVariantMap buttonPins = m_buttonsConfig.value("pins").toMap();
             const QVariantMap navigationPins = {
-                {"reserve1", 4}, {"reserve2", 7}, {"reserve3", 8}
+                {"reserve1", 10}, {"reserve2", 7}, {"reserve3", 8}
             };
             for (auto it = navigationPins.cbegin(); it != navigationPins.cend(); ++it) {
                 if (!buttonPins.contains(it.key()))
@@ -294,7 +294,7 @@ void VcrHardwareController::loadConfig() {
             {"play_pause", 27}, {"stop", 17}, {"ff", 23}, {"rw", 22},
             {"next", 25}, {"prev", 24}, {"go_start", 26}, {"eject", 5},
             {"load", 6}, {"load_endstop", 0}, {"reset", 16},
-            {"reserve1", 4}, {"reserve2", 7}, {"reserve3", 8}
+            {"reserve1", 10}, {"reserve2", 7}, {"reserve3", 8}
         }}
     };
     m_displayConfig = {{"enabled", true}, {"bus", 1}, {"address", "0x3C"}};
@@ -1592,6 +1592,7 @@ bool VcrHardwareController::saveHardwareConfig() {
     root["servos"] = QJsonObject::fromVariantMap(m_servosConfig);
     root["display"] = QJsonObject::fromVariantMap(m_displayConfig);
     root["sounds"] = QJsonObject::fromVariantMap(m_soundsConfig);
+    root["remote"] = QJsonObject::fromVariantMap(m_remoteConfig);
 
     QFile output(configPath);
     if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -1721,6 +1722,191 @@ bool VcrHardwareController::setServoSetting(const QString &key, double value) {
 
     emit stateChanged();
     return saveHardwareConfig();
+}
+
+QVariantMap VcrHardwareController::getRemoteSettings() const {
+    QVariantMap buttons = m_remoteConfig.value("buttons").toMap();
+    QVariantMap encoder = m_remoteConfig.value("encoder").toMap();
+    if (buttons.isEmpty()) {
+        buttons = {
+            {"PLAY", "PLAY_PAUSE"}, {"STOP", "STOP"}, {"FF", "FF"}, {"RW", "RW"},
+            {"UP", "UP"}, {"DOWN", "DOWN"}, {"LEFT", "LEFT"}, {"RIGHT", "RIGHT"},
+            {"OK", "SELECT"}, {"BACK", "BACK"}, {"CHAPTER_NEXT", "NEXT"},
+            {"CHAPTER_PREV", "PREV"}
+        };
+    }
+    return {
+        {"enabled", m_remoteConfig.value("enabled", true).toBool()},
+        {"name", m_remoteName},
+        {"channel", m_remoteChannel},
+        {"address", m_remoteAddress},
+        {"status", m_remoteStatus},
+        {"buttons", buttons},
+        {"slow_seek_seconds", encoder.value("slow_seek_seconds", 1).toInt()},
+        {"fast_seek_seconds", encoder.value("fast_seek_seconds", 10).toInt()},
+        {"fast_trigger_steps", encoder.value("fast_trigger_steps", 10).toInt()},
+        {"sensitivity", encoder.value("sensitivity", 100).toInt()},
+        {"direction_inverted", encoder.value("direction_inverted", true).toBool()}
+    };
+}
+
+bool VcrHardwareController::setRemoteSetting(const QString &key, const QString &value) {
+    if (key == "name") {
+        m_remoteName = value.trimmed().isEmpty() ? QStringLiteral("VCR_REMOTE") : value.trimmed();
+        m_remoteConfig["name"] = m_remoteName;
+    } else if (key == "enabled") {
+        const bool enabled = value.compare("true", Qt::CaseInsensitive) == 0 || value == "1";
+        m_remoteConfig["enabled"] = enabled;
+        m_remoteAvailable = enabled;
+    } else {
+        return false;
+    }
+    emit remoteStatusChanged();
+    emit stateChanged();
+    return saveHardwareConfig();
+}
+
+bool VcrHardwareController::setRemoteNumericSetting(const QString &key, double value) {
+    QVariantMap encoder = m_remoteConfig.value("encoder").toMap();
+    if (key == "channel") {
+        m_remoteChannel = qBound(1, qRound(value), 30);
+        m_remoteConfig["channel"] = m_remoteChannel;
+    } else if (key == "slow_seek_seconds") {
+        encoder["slow_seek_seconds"] = qBound(1, qRound(value), 300);
+    } else if (key == "fast_seek_seconds") {
+        encoder["fast_seek_seconds"] = qBound(1, qRound(value), 600);
+    } else if (key == "fast_trigger_steps") {
+        encoder["fast_trigger_steps"] = qBound(1, qRound(value), 100);
+    } else if (key == "sensitivity") {
+        encoder["sensitivity"] = qBound(1, qRound(value), 1000);
+    } else if (key == "direction_inverted") {
+        encoder["direction_inverted"] = qRound(value) != 0;
+    } else {
+        return false;
+    }
+    m_remoteConfig["encoder"] = encoder;
+    emit stateChanged();
+    return saveHardwareConfig();
+}
+
+bool VcrHardwareController::setRemoteButtonMapping(const QString &command, const QString &action) {
+    QVariantMap buttons = m_remoteConfig.value("buttons").toMap();
+    if (buttons.isEmpty()) {
+        buttons = getRemoteSettings().value("buttons").toMap();
+    }
+    buttons[command.trimmed().toUpper()] = action.trimmed().toUpper();
+    m_remoteConfig["buttons"] = buttons;
+    emit stateChanged();
+    return saveHardwareConfig();
+}
+
+QVariantList VcrHardwareController::getRemoteDevices() {
+    QVariantList devices;
+#ifdef VCR_BLUETOOTH_AVAILABLE
+    auto run = [](const QStringList &args) {
+        QProcess process;
+        process.start("bluetoothctl", args);
+        process.waitForFinished(3000);
+        return QString::fromUtf8(process.readAllStandardOutput());
+    };
+    const QString paired = run({"paired-devices"});
+    const QString all = run({"devices"});
+    QSet<QString> pairedAddresses;
+    for (const QString &line : paired.split(QRegularExpression("\\r?\\n"))) {
+        const QStringList fields = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+        if (fields.size() >= 2)
+            pairedAddresses.insert(fields.at(1).toUpper());
+    }
+    for (const QString &line : all.split(QRegularExpression("\\r?\\n"))) {
+        const QStringList fields = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
+        if (fields.size() < 2 || fields.at(0).compare("Device", Qt::CaseInsensitive) != 0)
+            continue;
+        QString name = fields.mid(2).join(" ");
+        const QString address = fields.at(1).toUpper();
+        devices.append(QVariantMap{
+            {"address", address},
+            {"name", name.isEmpty() ? QStringLiteral("Unknown Device") : name},
+            {"paired", pairedAddresses.contains(address)},
+            {"selected", address == m_remoteAddress}
+        });
+    }
+#else
+    Q_UNUSED(devices);
+#endif
+    return devices;
+}
+
+void VcrHardwareController::startRemoteDiscovery() {
+#ifdef VCR_BLUETOOTH_AVAILABLE
+    m_remoteStatus = "Scanning";
+    emit remoteStatusChanged();
+    QProcess *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process](int, QProcess::ExitStatus) {
+        process->deleteLater();
+        m_remoteStatus = m_remoteAddress.isEmpty() ? QStringLiteral("No device connected") : QStringLiteral("Paired");
+        emit remoteStatusChanged();
+        discoverRemoteAddress();
+    });
+    process->start("bluetoothctl", {"--timeout", "10", "scan", "on"});
+#else
+    m_remoteStatus = "Bluetooth unavailable";
+    emit remoteStatusChanged();
+#endif
+}
+
+void VcrHardwareController::pairRemoteDevice(const QString &address) {
+#ifdef VCR_BLUETOOTH_AVAILABLE
+    m_remoteStatus = "Pairing";
+    emit remoteStatusChanged();
+    QProcess *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process, address](int, QProcess::ExitStatus) {
+        process->deleteLater();
+        QProcess trust;
+        trust.start("bluetoothctl", {"trust", address});
+        trust.waitForFinished(5000);
+        QProcess connectProcess;
+        connectProcess.start("bluetoothctl", {"connect", address});
+        connectProcess.waitForFinished(5000);
+        m_remoteAddress = address.toUpper();
+        m_remoteStatus = "Paired";
+        emit remoteStatusChanged();
+        emit stateChanged();
+        discoverRemoteAddress();
+    });
+    process->start("bluetoothctl", {"pair", address});
+#else
+    Q_UNUSED(address);
+    m_remoteStatus = "Bluetooth unavailable";
+    emit remoteStatusChanged();
+#endif
+}
+
+void VcrHardwareController::forgetRemoteDevice(const QString &address) {
+#ifdef VCR_BLUETOOTH_AVAILABLE
+    QProcess process;
+    process.start("bluetoothctl", {"remove", address});
+    process.waitForFinished(5000);
+#endif
+    if (m_remoteAddress.compare(address, Qt::CaseInsensitive) == 0) {
+        closeRemote();
+        m_remoteAddress.clear();
+    }
+    m_remoteStatus = "Device forgotten";
+    emit remoteStatusChanged();
+    emit stateChanged();
+}
+
+void VcrHardwareController::disconnectRemote() {
+    closeRemote();
+    m_remoteStatus = "Disconnected";
+    emit remoteStatusChanged();
+    emit stateChanged();
+}
+
+void VcrHardwareController::reconnectRemote() {
+    discoverRemoteAddress();
+    m_remoteStatus = m_remoteAddress.isEmpty() ? QStringLiteral("No device paired") : QStringLiteral("Connecting");
+    emit remoteStatusChanged();
 }
 
 void VcrHardwareController::stopAllServoSequences() {
@@ -1868,11 +2054,16 @@ void VcrHardwareController::advanceServoSequence() {
 }
 
 void VcrHardwareController::initRemote() {
-    if (!m_remoteConfig.value("enabled", true).toBool())
+    if (!m_remoteConfig.value("enabled", true).toBool()) {
+        m_remoteStatus = "Disabled";
+        emit remoteStatusChanged();
         return;
+    }
     m_remoteName = m_remoteConfig.value("name", "VCR_REMOTE").toString();
     m_remoteChannel = m_remoteConfig.value("channel", 1).toInt();
     m_remoteAvailable = true;
+    m_remoteStatus = "Searching";
+    emit remoteStatusChanged();
     discoverRemoteAddress();
 }
 
@@ -1889,11 +2080,15 @@ void VcrHardwareController::discoverRemoteAddress() {
         const QStringList fields = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
         if (fields.size() >= 2) {
             m_remoteAddress = fields.at(1);
+            m_remoteStatus = "Paired";
+            emit remoteStatusChanged();
             qInfo("[vcr.remote] found %s at %s", qPrintable(m_remoteName), qPrintable(m_remoteAddress));
             connectRemote();
             return;
         }
     }
+    m_remoteStatus = "No paired device";
+    emit remoteStatusChanged();
 #endif
 }
 
@@ -1944,10 +2139,36 @@ void VcrHardwareController::readRemoteSocket() {
                 continue;
             recordActivity();
             qInfo("[vcr.remote] event=%s", qPrintable(event));
-            if (event == "PLAY") event = "PLAY_PAUSE";
-            if (event == "CHAPTER_NEXT") event = "NEXT";
-            if (event == "CHAPTER_PREV") event = "PREV";
-            emit actionRequested(event);
+
+            if (event.startsWith("SEEK:")) {
+                const QString sign = event.mid(5, 1);
+                bool ok = false;
+                const int received = event.mid(6).trimmed().toInt(&ok);
+                if (ok) {
+                    QVariantMap encoder = m_remoteConfig.value("encoder").toMap();
+                    const int slow = encoder.value("slow_seek_seconds", 1).toInt();
+                    const int fast = encoder.value("fast_seek_seconds", 10).toInt();
+                    const bool inverted = encoder.value("direction_inverted", true).toBool();
+                    int seconds = qAbs(received) >= fast ? fast : slow;
+                    QString direction = sign;
+                    if (inverted)
+                        direction = (direction == "-") ? QStringLiteral("+") : QStringLiteral("-");
+                    event = QStringLiteral("SEEK:%1%2").arg(direction).arg(seconds);
+                }
+            } else {
+                QVariantMap buttons = m_remoteConfig.value("buttons").toMap();
+                if (buttons.contains(event)) {
+                    event = buttons.value(event).toString().trimmed().toUpper();
+                    if (event.isEmpty() || event == "NONE")
+                        continue;
+                }
+                if (event == "PLAY") event = "PLAY_PAUSE";
+                if (event == "CHAPTER_NEXT") event = "NEXT";
+                if (event == "CHAPTER_PREV") event = "PREV";
+                if (event == "OK") event = "SELECT";
+            }
+            if (!event.isEmpty())
+                emit actionRequested(event);
         }
     } else if (count == 0) {
         closeRemote();
@@ -1965,6 +2186,8 @@ void VcrHardwareController::closeRemote() {
     }
     m_remoteRxBuffer.clear();
 #endif
+    m_remoteStatus = m_remoteAddress.isEmpty() ? QStringLiteral("Disconnected") : QStringLiteral("Disconnected / reconnecting");
+    emit remoteStatusChanged();
 }
 
 void VcrHardwareController::pollRemote() {
@@ -1982,6 +2205,8 @@ void VcrHardwareController::pollRemote() {
             connectRemote();
         }
     } else {
+        m_remoteStatus = "Connected";
+        emit remoteStatusChanged();
         readRemoteSocket();
     }
 #else

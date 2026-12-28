@@ -202,4 +202,32 @@ assert.match(tvRootSource,
     /id: transitionTimer[\s\S]*?interval: 100[\s\S]*?onTriggered: tvRoot\.playNext\(\)/,
     "the next TV clip must start after a black frame has had time to render");
 
-console.log("RESET TV, OLED, I2S GPIO, TV software decode, Handoff, and TV EOF tests passed");
+const settingsSource = fs.readFileSync(path.join(__dirname, "..", "views", "Settings.qml"), "utf8");
+assert.match(settingsSource,
+    /key: "esp32_remote"[\s\S]*?label: "ESP32 Remote"/,
+    "Settings must expose an ESP32 Remote submenu");
+assert.match(settingsSource,
+    /Esp32RemoteSettings\.qml/,
+    "ESP32 Remote Settings must be routed from Settings");
+
+const remoteSource = fs.readFileSync(path.join(__dirname, "..", "views", "Esp32RemoteSettings.qml"), "utf8");
+assert.match(remoteSource,
+    /Pairing, buttons, and encoder/,
+    "ESP32 Remote page must cover pairing and configuration");
+assert.match(remoteSource,
+    /slow_seek_seconds[\s\S]*?fast_seek_seconds[\s\S]*?fast_trigger_steps[\s\S]*?direction_inverted/,
+    "ESP32 Remote page must expose encoder seek configuration");
+
+const remoteHeaderSource = fs.readFileSync(path.join(__dirname, "..", "src", "hardware", "VcrHardwareController.h"), "utf8");
+assert.match(remoteHeaderSource, /getRemoteDevices/, "hardware controller must expose remote device discovery");
+assert.match(remoteHeaderSource, /pairRemoteDevice/, "hardware controller must expose remote pairing");
+assert.match(remoteHeaderSource, /forgetRemoteDevice/, "hardware controller must expose remote forgetting");
+assert.match(remoteHeaderSource, /setRemoteButtonMapping/, "hardware controller must expose remote button mapping");
+
+const remoteConfig = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "config", "vcr-hardware.json"), "utf8"));
+assert.equal(remoteConfig.remote.name, "VCR_REMOTE");
+assert.equal(remoteConfig.remote.buttons.PLAY, "PLAY_PAUSE");
+assert.equal(remoteConfig.remote.encoder.slow_seek_seconds, 1);
+assert.equal(remoteConfig.remote.encoder.fast_seek_seconds, 10);
+
+console.log("RESET TV, OLED, I2S GPIO, TV software decode, Handoff, Remote settings, and TV EOF tests passed");

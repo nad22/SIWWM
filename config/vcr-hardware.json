@@ -73,6 +73,27 @@
   "remote": {
     "enabled": true,
     "name": "VCR_REMOTE",
-    "channel": 1
+    "channel": 1,
+    "buttons": {
+      "PLAY": "PLAY_PAUSE",
+      "STOP": "STOP",
+      "FF": "FF",
+      "RW": "RW",
+      "UP": "UP",
+      "DOWN": "DOWN",
+      "LEFT": "LEFT",
+      "RIGHT": "RIGHT",
+      "OK": "SELECT",
+      "BACK": "BACK",
+      "CHAPTER_NEXT": "NEXT",
+      "CHAPTER_PREV": "PREV"
+    },
+    "encoder": {
+      "slow_seek_seconds": 1,
+      "fast_seek_seconds": 10,
+      "fast_trigger_steps": 10,
+      "sensitivity": 100,
+      "direction_inverted": true
+    }
   }
 }

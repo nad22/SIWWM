@@ -122,7 +122,11 @@ A real example (Plex) — note `requires_auth`, dynamic options, and apply slots
   "requires_auth": true
 }
 ```
+## SIWWM Hardware Extensions
 
+SIWWM extends the 240-MP application with a Raspberry Pi hardware controller. Start with [Project Overview](docs/00-project-overview.md), [Hardware Parts](docs/10-hardware.md), [Software Architecture](docs/20-software-architecture.md), [Servo Configuration](docs/40-servos.md), [Wiring and Commissioning](docs/50-wiring.md), [Raspberry Pi Installation](docs/30-installation.md), and [ESP32 Remote](docs/60-esp32-remote.md).
+
+The hardware implementation is `src/hardware/VcrHardwareController.cpp`; runtime pin and servo settings are in `config/vcr-hardware.json`.
 ## AppCore — the App Shell
 
 `AppCore` (`src/AppCore.h/.cpp`) is the shell. It's exposed to all QML as the context property **`appCore`**.
