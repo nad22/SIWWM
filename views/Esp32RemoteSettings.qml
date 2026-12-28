@@ -30,7 +30,7 @@ FocusScope {
         var list = [
             { id: "status", label: "Status", value: remoteSettings.status || "Unavailable", readOnly: true },
             { id: "device", label: "Remote Device", value: remoteSettings.address || "None", readOnly: true },
-            { id: "scan", label: "Scan for Remotes", action: "scan" },
+            { id: "scan", label: "Scan for Devices", action: "scan" },
             { id: "disconnect", label: "Disconnect Remote", action: "disconnect" },
             { id: "forget", label: "Forget Remote", action: "forget" },
             { id: "channel", label: "RFCOMM Channel", numeric: true, key: "channel", min: 1, max: 30, step: 1, num: Number(remoteSettings.channel || 1), unit: "" },
@@ -50,16 +50,6 @@ FocusScope {
                 label: "Map " + command,
                 mapping: true,
                 value: mappings[command] || "NONE"
-            })
-        }
-
-        for (var d = 0; d < devices.length; d++) {
-            list.push({
-                id: "device_" + d,
-                label: devices[d].paired ? "Pair: " + devices[d].name : "Found: " + devices[d].name,
-                address: devices[d].address,
-                deviceAction: true,
-                value: devices[d].address
             })
         }
 
@@ -99,10 +89,7 @@ FocusScope {
     function runAction(row) {
         if (!row) return
         if (row.action === "scan") {
-            if (remoteSettings.status !== "Scanning") {
-                vcrHardware.startRemoteDiscovery()
-                Qt.callLater(refresh)
-            }
+            remoteSettingsRoot.navigateTo("views/RemoteScan.qml", {}, { currentIndex: remoteList.currentIndex })
         } else if (row.action === "disconnect") {
             vcrHardware.disconnectRemote()
             refresh()

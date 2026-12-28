@@ -1095,14 +1095,12 @@ void VcrHardwareController::renderDisplay() {
     QString status;
     if (m_tvMode)
         status = "TV - ORF 1";
-    else if (m_servoSequence == ServoSequence::Load)
-        status = "LOAD";
     else
         status = m_tapeLoadedName.isEmpty() ? "NO TAPE LOADED" : m_tapeLoadedName;
     // 30 characters fill the row and survive the 4 px pixel shift on both sides.
     drawText(4, 39, status.left(30).toUpper());
 
-    if (!m_tvMode && (m_tapeLoaded || m_loadSwitchActive || m_loadEndstopActive || m_playbackState != "STOP"))
+    if (!m_tvMode && (m_tapeLoaded || m_loadEndstopActive))
         drawCassette(100, 11);
 
     if (showClock)

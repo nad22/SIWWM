@@ -118,8 +118,11 @@ const mainSource = fs.readFileSync(path.join(__dirname, "..", "src", "main.cpp")
 assert.equal(hardwareSource.includes('drawText(1, 0, "TV - ORF 1")'), false,
     "TV mode must not draw TV - ORF 1");
 assert.match(hardwareSource,
-    /if \(!m_tvMode && \(m_tapeLoaded \|\| m_loadSwitchActive \|\| m_loadEndstopActive \|\| m_playbackState != "STOP"\)\)/,
-    "cassette icon must be suppressed in TV mode");
+    /if \(!m_tvMode && \(m_tapeLoaded \|\| m_loadEndstopActive\)\)\s*drawCassette/,
+    "cassette icon must be shown for endstop or local tape only");
+assert.doesNotMatch(hardwareSource,
+    /m_servoSequence == ServoSequence::Load\)[\s\S]*?status = "LOAD"/,
+    "OLED must not display LOAD as the active center status");
 assert.match(hardwareSource,
     /name\.compare\(QStringLiteral\("TV - ORF 1"\), Qt::CaseInsensitive\)/,
     "temporary TV tape name must be recognized");
@@ -185,11 +188,25 @@ assert.match(settingsSource,
 
 const remoteSource = fs.readFileSync(path.join(__dirname, "..", "views", "Esp32RemoteSettings.qml"), "utf8");
 assert.match(remoteSource,
+    /Scan for Devices[\s\S]*?RemoteScan\.qml/,
+    "ESP32 Remote page must navigate to a dedicated scan page");
+assert.match(remoteSource,
     /Pairing, buttons, and encoder/,
     "ESP32 Remote page must cover pairing and configuration");
 assert.match(remoteSource,
     /slow_seek_seconds[\s\S]*?fast_seek_seconds[\s\S]*?fast_trigger_steps[\s\S]*?direction_inverted/,
     "ESP32 Remote page must expose encoder seek configuration");
+
+const remoteScanSource = fs.readFileSync(path.join(__dirname, "..", "views", "RemoteScan.qml"), "utf8");
+assert.match(remoteScanSource,
+    /title: "Bluetooth Devices"/,
+    "remote scan page must have a Bluetooth Devices title");
+assert.match(remoteScanSource,
+    /label: "Status"[\s\S]*?label: "Back"/,
+    "remote scan page must show status and a Back entry");
+assert.doesNotMatch(remoteScanSource,
+    /Pair:|Map CHAPTER|Map SEEK|Map OK/,
+    "remote scan page must not mix mappings or prompt text into the device list");
 
 const remoteHeaderSource = fs.readFileSync(path.join(__dirname, "..", "src", "hardware", "VcrHardwareController.h"), "utf8");
 assert.match(remoteHeaderSource, /getRemoteDevices/, "hardware controller must expose remote device discovery");
