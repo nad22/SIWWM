@@ -680,6 +680,14 @@ void InputManager::triggerActionReleased(const QString &name) {
     }
 }
 
+void InputManager::scroll(int steps) {
+    const Action a = steps > 0 ? Action::Down : Action::Up;
+    for (int i = qAbs(steps); i > 0; --i) {
+        pressAction(a);
+        releaseAction(a);
+    }
+}
+
 void InputManager::pressAction(Action a) {
     if (a == Action::None)
         return;

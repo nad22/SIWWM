@@ -10,6 +10,7 @@
 #include <vector>
 
 class QProcess;
+class QSocketNotifier;
 
 class VcrHardwareController : public QObject {
     Q_OBJECT
@@ -90,6 +91,9 @@ signals:
     void stateChanged();
     void actionRequested(const QString &action);
     void actionReleased(const QString &action);
+    // One turn event of the remote's rotary encoder. direction is +1 or -1; seconds is the
+    // configured seek distance for slow or fast turning.
+    void encoderTurned(int direction, bool fast, int seconds);
     void osdRequested(const QString &text);
     void remoteStatusChanged();
 
@@ -142,6 +146,8 @@ private:
     void connectRemote();
     void readRemoteSocket();
     void closeRemote();
+    void watchRemoteSocket(bool connecting);
+    void unwatchRemoteSocket();
 
     QString m_appRoot;
     QString m_dataRoot;
@@ -234,6 +240,7 @@ private:
     int m_remoteChannel = 1;
     QString m_remoteStatus = "Checking";
     int m_remoteSocket = -1;
+    QSocketNotifier *m_remoteNotifier = nullptr;
     bool m_remoteConnecting = false;
     bool m_remotePairing = false;
     QString m_remoteRxBuffer;

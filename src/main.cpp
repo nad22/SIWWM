@@ -310,6 +310,15 @@ int main(int argc, char *argv[]) {
     QObject::connect(&vcrHardware, &VcrHardwareController::actionReleased,
                      &inputManager, &InputManager::triggerActionReleased);
 
+    // The remote's encoder seeks during playback and scrolls lists everywhere else.
+    QObject::connect(&vcrHardware, &VcrHardwareController::encoderTurned,
+                     &mpvController, [&inputManager, &mpvController](int direction, bool fast, int seconds) {
+                         if (mpvController.playbackActive())
+                             mpvController.seekStep(direction * seconds);
+                         else
+                             inputManager.scroll(direction * (fast ? 3 : 1));
+                     });
+
     QObject::connect(&vcrHardware, &VcrHardwareController::actionRequested,
                      &mpvController, [&inputManager, &mpvController, &appCore, &vcrHardware](const QString &action) {
                          const QString event = action.trimmed().toUpper();

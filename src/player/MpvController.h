@@ -54,6 +54,8 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void seekTo(int positionMs);
     Q_INVOKABLE void seekRelative(double seconds);
+    // Relative seek that also shows the position menu, for the remote's rotary encoder.
+    void seekStep(int seconds);
     Q_INVOKABLE void changeChapter(int direction);
     // Spool at baseSpeed film-seconds per second; pressing the same direction again adds stepSpeed.
     Q_INVOKABLE void shuttle(int direction, double baseSpeed, double stepSpeed);

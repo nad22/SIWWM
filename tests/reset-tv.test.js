@@ -261,6 +261,12 @@ assert.match(normalizedHardwareSource,
     /never a release[\s\S]*?emit actionRequested\(event\);\s*emit actionReleased\(event\);/,
     "Remote commands must be released so buttons do not auto-repeat");
 assert.match(normalizedHardwareSource,
+    /QSocketNotifier::activated,\s*this, &VcrHardwareController::readRemoteSocket/,
+    "Remote input must be delivered on arrival, not by the one-second poll");
+assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "main.cpp"), "utf8"),
+    /encoderTurned[\s\S]*?playbackActive\(\)[\s\S]*?seekStep\(direction \* seconds\)[\s\S]*?inputManager\.scroll\(/,
+    "Encoder must seek during playback and scroll lists otherwise");
+assert.match(normalizedHardwareSource,
     /rfkill.*unblock.*bluetooth/,
     "Bluetooth discovery must unblock the Pi adapter");
 assert.match(normalizedHardwareSource,

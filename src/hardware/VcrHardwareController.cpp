@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSocketNotifier>
 #include <QStandardPaths>
 #include <QThread>
 #include <QDateTime>
@@ -2427,6 +2428,7 @@ void VcrHardwareController::connectRemote() {
     if (::connect(m_remoteSocket, reinterpret_cast<sockaddr *>(&address), sizeof(address)) < 0) {
         if (errno == EINPROGRESS || errno == EAGAIN || errno == EINTR) {
             m_remoteConnecting = true;
+            watchRemoteSocket(true);
             m_remoteStatus = "Connecting";
             emit remoteStatusChanged();
         } else {
@@ -2437,12 +2439,32 @@ void VcrHardwareController::connectRemote() {
             emit remoteStatusChanged();
         }
     } else {
+        watchRemoteSocket(false);
         m_remoteStatus = "Connected";
         emit remoteStatusChanged();
     }
 #else
     Q_UNUSED(m_remoteChannel);
 #endif
+}
+
+// Deliver remote input as soon as it arrives; the one-second poll is far too slow for the
+// encoder and only handles reconnects and status. A finished handshake reports as writable.
+void VcrHardwareController::watchRemoteSocket(bool connecting) {
+    unwatchRemoteSocket();
+    m_remoteNotifier = new QSocketNotifier(
+        m_remoteSocket, connecting ? QSocketNotifier::Write : QSocketNotifier::Read, this);
+    connect(m_remoteNotifier, &QSocketNotifier::activated,
+            this, &VcrHardwareController::readRemoteSocket);
+}
+
+// Must run before the socket is closed. May be called from the notifier's own signal.
+void VcrHardwareController::unwatchRemoteSocket() {
+    if (!m_remoteNotifier)
+        return;
+    m_remoteNotifier->setEnabled(false);
+    m_remoteNotifier->deleteLater();
+    m_remoteNotifier = nullptr;
 }
 
 void VcrHardwareController::readRemoteSocket() {
@@ -2471,6 +2493,7 @@ void VcrHardwareController::readRemoteSocket() {
             return;
         }
         m_remoteConnecting = false;
+        watchRemoteSocket(false);
         qInfo("[vcr.remote] connected to %s", qPrintable(m_remoteAddress));
         m_remoteStatus = "Connected";
         emit remoteStatusChanged();
@@ -2501,12 +2524,12 @@ void VcrHardwareController::readRemoteSocket() {
                     const int slow = encoder.value("slow_seek_seconds", 1).toInt();
                     const int fast = encoder.value("fast_seek_seconds", 10).toInt();
                     const bool inverted = encoder.value("direction_inverted", true).toBool();
-                    int seconds = qAbs(received) >= fast ? fast : slow;
-                    QString direction = sign;
-                    if (inverted)
-                        direction = (direction == "-") ? QStringLiteral("+") : QStringLiteral("-");
-                    event = QStringLiteral("SEEK:%1%2").arg(direction).arg(seconds);
+                    // The firmware sends 1 for slow and 10 for fast turning.
+                    const bool isFast = qAbs(received) >= 10;
+                    const int direction = ((sign == "-") != inverted) ? -1 : 1;
+                    emit encoderTurned(direction, isFast, isFast ? fast : slow);
                 }
+                continue;
             } else {
                 QVariantMap buttons = m_remoteConfig.value("buttons").toMap();
                 if (buttons.contains(event)) {
@@ -2538,6 +2561,7 @@ void VcrHardwareController::readRemoteSocket() {
 
 void VcrHardwareController::closeRemote() {
 #ifdef VCR_BLUETOOTH_AVAILABLE
+    unwatchRemoteSocket();
     if (m_remoteSocket >= 0) {
         ::close(m_remoteSocket);
         m_remoteSocket = -1;

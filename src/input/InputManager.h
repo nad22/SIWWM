@@ -60,6 +60,8 @@ public:
     // physical GPIO buttons and the ESP32 remote (PLAY_PAUSE, STOP, FF, ...).
     Q_INVOKABLE void triggerAction(const QString &name);
     Q_INVOKABLE void triggerActionReleased(const QString &name);
+    // Scroll-wheel input: moves the selection by steps rows, down if positive.
+    void scroll(int steps);
 
 signals:
     void gamepadConnectedChanged();

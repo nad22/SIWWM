@@ -594,6 +594,12 @@ void MpvController::seekRelative(double seconds) {
     sendCommand({"seek", seconds, "relative"});
 }
 
+void MpvController::seekStep(int seconds) {
+    // Keyframes can be several seconds apart, so short steps need an exact seek to move at all.
+    sendCommand({"seek", seconds, qAbs(seconds) < 10 ? "relative+exact" : "relative"});
+    sendCommand({"script-message", "240mp-osd-menu-show"});
+}
+
 void MpvController::changeChapter(int direction) {
     if (direction != 0)
         sendCommand({"add", "chapter", direction > 0 ? 1 : -1});
