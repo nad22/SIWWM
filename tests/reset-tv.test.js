@@ -246,6 +246,15 @@ assert.match(normalizedHardwareSource,
     /getsockopt[\s\S]*?m_remoteConnecting = false[\s\S]*?Connected/,
     "Bluetooth UI must report Connected only after RFCOMM handshake succeeds");
 assert.match(normalizedHardwareSource,
+    /if \(m_remoteConnecting\) \{[\s\S]*?::poll\(&state, 1, 0\) <= 0\)\s*return;[\s\S]*?getsockopt/,
+    "Bluetooth must not treat a pending RFCOMM handshake as connected");
+assert.match(normalizedHardwareSource,
+    /connection lost:[^\n]*\n\s*closeRemote\(\)/,
+    "Bluetooth receive errors must close the socket so the remote reconnects");
+assert.doesNotMatch(normalizedHardwareSource,
+    /"bluetoothctl", \{"connect"/,
+    "Bluetooth pairing must connect through RFCOMM, not a BlueZ profile");
+assert.match(normalizedHardwareSource,
     /rfkill.*unblock.*bluetooth/,
     "Bluetooth discovery must unblock the Pi adapter");
 assert.match(normalizedHardwareSource,

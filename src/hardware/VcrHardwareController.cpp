@@ -2086,6 +2086,8 @@ void VcrHardwareController::startRemoteDiscovery() {
 
 void VcrHardwareController::pairRemoteDevice(const QString &address) {
 #ifdef VCR_BLUETOOTH_AVAILABLE
+    if (m_remotePairing)
+        return;
     for (const QVariant &device : getRemoteDevices()) {
         const QVariantMap map = device.toMap();
         if (map.value("address").toString().compare(address, Qt::CaseInsensitive) == 0) {
@@ -2093,23 +2095,59 @@ void VcrHardwareController::pairRemoteDevice(const QString &address) {
             break;
         }
     }
+    m_remotePairing = true;
+
+    // An active inquiry disturbs pairing, and its completion would overwrite the status.
+    if (m_remoteDiscoveryRunning) {
+        m_remoteDiscoveryRunning = false;
+        m_remoteDiscoveryTimer.stop();
+        if (m_remoteDiscoveryProcess) {
+            m_remoteDiscoveryProcess->disconnect(this);
+            m_remoteDiscoveryProcess->terminate();
+        }
+    }
+
+    closeRemote();
     m_remoteStatus = "Pairing";
     emit remoteStatusChanged();
     QProcess *process = new QProcess(this);
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        process->deleteLater();
+        m_remotePairing = false;
+        m_remoteStatus = "Pairing failed";
+        emit remoteStatusChanged();
+    });
     connect(process, &QProcess::finished, this, [this, process, address](int, QProcess::ExitStatus) {
         process->deleteLater();
+        m_remotePairing = false;
+
+        // "pair" also fails for an already paired device, so check the resulting state.
+        QProcess info;
+        info.start("bluetoothctl", {"info", address});
+        info.waitForFinished(3000);
+        if (!info.readAllStandardOutput().contains("Paired: yes")) {
+            qWarning("[vcr.remote] pairing with %s failed: %s", qPrintable(address),
+                     process->readAllStandardOutput().trimmed().constData());
+            m_remoteStatus = "Pairing failed";
+            emit remoteStatusChanged();
+            return;
+        }
+
         QProcess trust;
         trust.start("bluetoothctl", {"trust", address});
         trust.waitForFinished(5000);
-        QProcess connectProcess;
-        connectProcess.start("bluetoothctl", {"connect", address});
-        connectProcess.waitForFinished(5000);
+
+        // Do not use "bluetoothctl connect": BlueZ has no SPP profile, so it fails and
+        // the link drops. The RFCOMM socket itself establishes and holds the connection.
         m_remoteAddress = address.toUpper();
         m_remoteStatus = "Paired";
         emit remoteStatusChanged();
         emit stateChanged();
-        discoverRemoteAddress();
+        connectRemote();
     });
+    QTimer::singleShot(30000, process, [process] { process->kill(); });
     process->start("bluetoothctl", {"pair", address});
 #else
     Q_UNUSED(address);
@@ -2337,7 +2375,10 @@ void VcrHardwareController::connectRemote() {
     if (m_remoteAddress.isEmpty() || m_remoteSocket >= 0)
         return;
 
-    m_remoteSocket = ::socket(AF_BLUETOOTH, SOCK_STREAM, BTPROTO_RFCOMM);
+    m_lastRemoteReconnectMs = QDateTime::currentMSecsSinceEpoch();
+    // CLOEXEC: a child process (mpv) inheriting the socket would keep the link open after
+    // closeRemote(), and the ESP32 accepts only one client.
+    m_remoteSocket = ::socket(AF_BLUETOOTH, SOCK_STREAM | SOCK_CLOEXEC, BTPROTO_RFCOMM);
     if (m_remoteSocket < 0)
         return;
 
@@ -2357,7 +2398,6 @@ void VcrHardwareController::connectRemote() {
             ::close(m_remoteSocket);
             m_remoteSocket = -1;
             m_remoteConnecting = false;
-            m_lastRemoteReconnectMs = QDateTime::currentMSecsSinceEpoch();
             m_remoteStatus = "Disconnected / retrying";
             emit remoteStatusChanged();
         }
@@ -2376,17 +2416,27 @@ void VcrHardwareController::readRemoteSocket() {
         return;
 
     if (m_remoteConnecting) {
+        // SO_ERROR is also 0 while the handshake is pending; wait until poll reports a result.
+        pollfd state{m_remoteSocket, POLLOUT, 0};
+        if (::poll(&state, 1, 0) <= 0)
+            return;
+
         int socketError = 0;
         socklen_t errorSize = sizeof(socketError);
         if (::getsockopt(m_remoteSocket, SOL_SOCKET, SO_ERROR, &socketError, &errorSize) < 0)
             socketError = errno;
+        if (socketError == 0 && (state.revents & (POLLERR | POLLHUP | POLLNVAL)))
+            socketError = ECONNRESET;
         if (socketError != 0) {
+            qWarning("[vcr.remote] connect to %s channel %d failed: %s",
+                     qPrintable(m_remoteAddress), m_remoteChannel, std::strerror(socketError));
             closeRemote();
             m_remoteStatus = "Disconnected / retrying";
             emit remoteStatusChanged();
             return;
         }
         m_remoteConnecting = false;
+        qInfo("[vcr.remote] connected to %s", qPrintable(m_remoteAddress));
         m_remoteStatus = "Connected";
         emit remoteStatusChanged();
     }
@@ -2438,9 +2488,11 @@ void VcrHardwareController::readRemoteSocket() {
                 emit actionRequested(event);
         }
     } else if (count == 0) {
+        qWarning("[vcr.remote] connection closed by remote");
         closeRemote();
     } else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
-        qWarning("[vcr.remote] recv error=%d", errno);
+        qWarning("[vcr.remote] connection lost: %s", std::strerror(errno));
+        closeRemote();
     }
 #endif
 }
@@ -2459,7 +2511,7 @@ void VcrHardwareController::closeRemote() {
 }
 
 void VcrHardwareController::pollRemote() {
-    if (!m_remoteAvailable)
+    if (!m_remoteAvailable || m_remotePairing)
         return;
 #ifdef VCR_BLUETOOTH_AVAILABLE
     if (m_remoteAddress.isEmpty()) {
@@ -2472,11 +2524,15 @@ void VcrHardwareController::pollRemote() {
     } else if (m_remoteSocket < 0) {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         if (now - m_lastRemoteReconnectMs >= 15000) {
-            m_lastRemoteReconnectMs = now;
             connectRemote();
         }
     } else {
         readRemoteSocket();
+        // A finished scan leaves its own status text behind while the link is still up.
+        if (m_remoteSocket >= 0 && !m_remoteDiscoveryRunning && m_remoteStatus != "Connected") {
+            m_remoteStatus = "Connected";
+            emit remoteStatusChanged();
+        }
     }
 #else
     Q_UNUSED(m_lastRemoteReconnectMs);

@@ -235,6 +235,7 @@ private:
     QString m_remoteStatus = "Checking";
     int m_remoteSocket = -1;
     bool m_remoteConnecting = false;
+    bool m_remotePairing = false;
     QString m_remoteRxBuffer;
     qint64 m_lastRemoteReconnectMs = 0;
 

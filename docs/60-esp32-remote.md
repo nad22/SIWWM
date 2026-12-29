@@ -72,8 +72,9 @@ agent on
 scan on
 trust <MAC_ADDRESS>
 pair <MAC_ADDRESS>
-connect <MAC_ADDRESS>
 ```
+
+Do not run `connect`: BlueZ has no SPP profile, so it fails. SIWWM opens the RFCOMM connection itself and holds it. The status reads `Connected` only while that connection is up.
 
 Check:
 
