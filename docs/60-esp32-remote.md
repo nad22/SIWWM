@@ -85,6 +85,7 @@ bluetoothctl info <MAC_ADDRESS>
 ## Rotary Encoder
 
 - During playback, the encoder seeks by the configured slow or fast distance.
+- In **Games > Pong**, it moves the paddle. OK serves and pauses, Back quits to the main menu.
 - Everywhere else, it scrolls the current list: one row per step, three rows when turned fast.
 
 The firmware sends the same `SEEK:+10` / `SEEK:-10` commands for fast turning and for the two seek buttons, so those buttons follow the same rules, including **Invert Encoder**.

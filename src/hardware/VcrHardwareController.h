@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QTimer>
 #include <QVariantMap>
 #include <QString>
@@ -86,6 +87,10 @@ public:
     Q_INVOKABLE void forgetRemoteDevice(const QString &address);
     Q_INVOKABLE void disconnectRemote();
     Q_INVOKABLE void reconnectRemote();
+    // A view that handles encoderTurned itself (e.g. a game) captures the encoder so turning
+    // no longer scrolls. Capture ends when the owner is destroyed.
+    Q_INVOKABLE void captureEncoder(QObject *owner) { m_encoderOwner = owner; }
+    bool encoderCaptured() const { return !m_encoderOwner.isNull(); }
 
 signals:
     void stateChanged();
@@ -243,6 +248,7 @@ private:
     QSocketNotifier *m_remoteNotifier = nullptr;
     bool m_remoteConnecting = false;
     bool m_remotePairing = false;
+    QPointer<QObject> m_encoderOwner;
     QString m_remoteRxBuffer;
     qint64 m_lastRemoteReconnectMs = 0;
 
