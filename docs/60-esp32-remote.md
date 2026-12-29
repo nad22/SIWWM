@@ -118,6 +118,6 @@ The `remote` section is:
 - Blinking red: not connected or initializing
 - Orange: button feedback
 - No commands: verify CRLF, pairing, channel, and SIWWM Bluetooth support
-- Reversed encoder: change `ENCODER_DIRECTION_INVERT`
+- Reversed encoder: toggle **Invert Encoder** in the menu
 - Repeated encoder events: adjust sensitivity and minimum event spacing
 - Repeated button events: verify debounce and ground wiring

@@ -226,6 +226,7 @@ assert.equal(remoteConfig.remote.name, "VCR_REMOTE");
 assert.equal(remoteConfig.remote.buttons.PLAY, "PLAY_PAUSE");
 assert.equal(remoteConfig.remote.encoder.slow_seek_seconds, 1);
 assert.equal(remoteConfig.remote.encoder.fast_seek_seconds, 10);
+assert.equal(remoteConfig.remote.encoder.inverted, false, "the firmware already sends the correct encoder direction");
 
 assert.match(normalizedHardwareSource,
     /m_remoteDiscoveryRunning/,
@@ -266,6 +267,9 @@ assert.match(normalizedHardwareSource,
 assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "main.cpp"), "utf8"),
     /encoderTurned[\s\S]*?playbackActive\(\)[\s\S]*?seekStep\(direction \* seconds\)[\s\S]*?inputManager\.scroll\(/,
     "Encoder must seek during playback and scroll lists otherwise");
+assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "main.cpp"), "utf8"),
+    /playbackActive\(\)\)\s*mpvController\.sendKey\("PLAYPAUSE"\);\s*else if \(!mpvController\.replayStoppedTape\(\)\)[\s\S]*?triggerAction\("SELECT"\)/,
+    "Play must toggle pause, replay a stopped tape, or start the highlighted item");
 assert.match(normalizedHardwareSource,
     /rfkill.*unblock.*bluetooth/,
     "Bluetooth discovery must unblock the Pi adapter");

@@ -359,8 +359,13 @@ int main(int argc, char *argv[]) {
                                  vcrHardware.playEffect("play");
                              if (mpvController.shuttling())
                                  mpvController.stopShuttle();
-                             else if (!mpvController.replayStoppedTape())
+                             else if (mpvController.playbackActive())
                                  mpvController.sendKey("PLAYPAUSE");
+                             else if (!mpvController.replayStoppedTape()) {
+                                 // Nothing playing and no stopped tape: play the highlighted item.
+                                 inputManager.triggerAction("SELECT");
+                                 inputManager.triggerActionReleased("SELECT");
+                             }
                          } else if (event == "FF" || event == "FAST_FORWARD" || event == "FORWARD") {
                              if (mpvController.duration() > 0)
                                  vcrHardware.playEffect("ff");

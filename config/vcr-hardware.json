@@ -94,7 +94,7 @@
       "fast_seek_seconds": 10,
       "fast_trigger_steps": 10,
       "sensitivity": 100,
-      "direction_inverted": true
+      "inverted": false
     }
   }
 }

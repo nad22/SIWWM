@@ -279,6 +279,11 @@ void VcrHardwareController::loadConfig() {
             m_displayConfig = root.value("display").toObject().toVariantMap();
             m_servosConfig = root.value("servos").toObject().toVariantMap();
             m_remoteConfig = root.value("remote").toObject().toVariantMap();
+            // Old configs saved the wrong default (true) under "direction_inverted". Drop it so
+            // they pick up the correct direction; the setting now lives under "inverted".
+            QVariantMap encoder = m_remoteConfig.value("encoder").toMap();
+            if (encoder.remove("direction_inverted") > 0)
+                m_remoteConfig["encoder"] = encoder;
             m_soundsConfig = root.value("sounds").toObject().toVariantMap();
             m_soundsEnabled = m_soundsConfig.value("enabled", true).toBool();
             m_soundsVolume = qBound(0, m_soundsConfig.value("volume", 100).toInt(), 100);
@@ -1831,7 +1836,7 @@ QVariantMap VcrHardwareController::getRemoteSettings() const {
         {"fast_seek_seconds", encoder.value("fast_seek_seconds", 10).toInt()},
         {"fast_trigger_steps", encoder.value("fast_trigger_steps", 10).toInt()},
         {"sensitivity", encoder.value("sensitivity", 100).toInt()},
-        {"direction_inverted", encoder.value("direction_inverted", true).toBool()}
+        {"direction_inverted", encoder.value("inverted", false).toBool()}
     };
 }
 
@@ -1865,7 +1870,7 @@ bool VcrHardwareController::setRemoteNumericSetting(const QString &key, double v
     } else if (key == "sensitivity") {
         encoder["sensitivity"] = qBound(1, qRound(value), 1000);
     } else if (key == "direction_inverted") {
-        encoder["direction_inverted"] = qRound(value) != 0;
+        encoder["inverted"] = qRound(value) != 0;
     } else {
         return false;
     }
@@ -2523,7 +2528,7 @@ void VcrHardwareController::readRemoteSocket() {
                     QVariantMap encoder = m_remoteConfig.value("encoder").toMap();
                     const int slow = encoder.value("slow_seek_seconds", 1).toInt();
                     const int fast = encoder.value("fast_seek_seconds", 10).toInt();
-                    const bool inverted = encoder.value("direction_inverted", true).toBool();
+                    const bool inverted = encoder.value("inverted", false).toBool();
                     // The firmware sends 1 for slow and 10 for fast turning.
                     const bool isFast = qAbs(received) >= 10;
                     const int direction = ((sign == "-") != inverted) ? -1 : 1;
