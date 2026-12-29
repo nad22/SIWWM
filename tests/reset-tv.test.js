@@ -196,6 +196,9 @@ assert.match(remoteSource,
 assert.match(remoteSource,
     /slow_seek_seconds[\s\S]*?fast_seek_seconds[\s\S]*?fast_trigger_steps[\s\S]*?direction_inverted/,
     "ESP32 Remote page must expose encoder seek configuration");
+assert.match(remoteSource,
+    /deviceName[\s\S]*?remoteSettings\.address/,
+    "ESP32 Remote page must display the device name and MAC address");
 
 const remoteScanSource = fs.readFileSync(path.join(__dirname, "..", "views", "RemoteScan.qml"), "utf8");
 assert.match(remoteScanSource,
@@ -216,6 +219,7 @@ assert.match(remoteHeaderSource, /getRemoteDevices/, "hardware controller must e
 assert.match(remoteHeaderSource, /pairRemoteDevice/, "hardware controller must expose remote pairing");
 assert.match(remoteHeaderSource, /forgetRemoteDevice/, "hardware controller must expose remote forgetting");
 assert.match(remoteHeaderSource, /setRemoteButtonMapping/, "hardware controller must expose remote button mapping");
+assert.match(remoteHeaderSource, /m_remoteConnecting/, "hardware controller must track RFCOMM connection progress");
 
 const remoteConfig = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "config", "vcr-hardware.json"), "utf8"));
 assert.equal(remoteConfig.remote.name, "VCR_REMOTE");
@@ -238,6 +242,9 @@ assert.match(remoteScanSource,
 assert.match(normalizedHardwareSource,
     /m_remoteDiscoveryRunning[\s\S]*?return;\s*QProcess process/,
     "Bluetooth polling must not overwrite scan status while discovery is active");
+assert.match(normalizedHardwareSource,
+    /getsockopt[\s\S]*?m_remoteConnecting = false[\s\S]*?Connected/,
+    "Bluetooth UI must report Connected only after RFCOMM handshake succeeds");
 assert.match(normalizedHardwareSource,
     /rfkill.*unblock.*bluetooth/,
     "Bluetooth discovery must unblock the Pi adapter");

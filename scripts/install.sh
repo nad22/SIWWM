@@ -52,10 +52,14 @@ sudo apt-get install -y \
     qml6-module-qtquick-effects \
     libsdl2-2.0-0 \
     bluez \
+    rfkill \
     i2c-tools \
     gpiod \
     alsa-utils \
     mpv
+
+# The service user cannot write /dev/rfkill; systemd-rfkill keeps this across reboots.
+sudo rfkill unblock bluetooth || echo "Warning: could not unblock Bluetooth"
 
 # ── Raspberry Pi hardware overlays ────────────────────────────────────────────
 CONFIG_TXT=""

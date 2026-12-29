@@ -29,7 +29,7 @@ FocusScope {
 
         var list = [
             { id: "status", label: "Status", value: remoteSettings.status || "Unavailable", readOnly: true },
-            { id: "device", label: "Remote Device", value: remoteSettings.address || "None", readOnly: true },
+            { id: "device", label: "Remote Device", value: (remoteSettings.deviceName || "None") + (remoteSettings.address ? " | " + remoteSettings.address : ""), readOnly: true },
             { id: "scan", label: "Scan for Devices", action: "scan" },
             { id: "disconnect", label: "Disconnect Remote", action: "disconnect" },
             { id: "forget", label: "Forget Remote", action: "forget" },

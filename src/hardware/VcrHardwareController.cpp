@@ -1823,6 +1823,7 @@ QVariantMap VcrHardwareController::getRemoteSettings() const {
         {"name", m_remoteName},
         {"channel", m_remoteChannel},
         {"address", m_remoteAddress},
+        {"deviceName", m_remoteDeviceName.isEmpty() ? m_remoteName : m_remoteDeviceName},
         {"status", m_remoteStatus},
         {"buttons", buttons},
         {"slow_seek_seconds", encoder.value("slow_seek_seconds", 1).toInt()},
@@ -1892,7 +1893,7 @@ QVariantList VcrHardwareController::getRemoteDevices() {
         process.waitForFinished(3000);
         return QString::fromUtf8(process.readAllStandardOutput());
     };
-    const QString paired = run({"paired-devices"});
+    const QString paired = run({"devices", "Paired"});
     const QString all = run({"devices"});
     QSet<QString> pairedAddresses;
     QHash<QString, QString> knownNames;
@@ -2085,6 +2086,13 @@ void VcrHardwareController::startRemoteDiscovery() {
 
 void VcrHardwareController::pairRemoteDevice(const QString &address) {
 #ifdef VCR_BLUETOOTH_AVAILABLE
+    for (const QVariant &device : getRemoteDevices()) {
+        const QVariantMap map = device.toMap();
+        if (map.value("address").toString().compare(address, Qt::CaseInsensitive) == 0) {
+            m_remoteDeviceName = map.value("name").toString();
+            break;
+        }
+    }
     m_remoteStatus = "Pairing";
     emit remoteStatusChanged();
     QProcess *process = new QProcess(this);
@@ -2301,7 +2309,7 @@ void VcrHardwareController::discoverRemoteAddress() {
     if (m_remoteDiscoveryRunning)
         return;
     QProcess process;
-    process.start("bluetoothctl", {"paired-devices"});
+    process.start("bluetoothctl", {"devices", "Paired"});
     if (!process.waitForFinished(3000))
         return;
     const QString output = QString::fromUtf8(process.readAllStandardOutput());
@@ -2311,6 +2319,7 @@ void VcrHardwareController::discoverRemoteAddress() {
         const QStringList fields = line.split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
         if (fields.size() >= 2) {
             m_remoteAddress = fields.at(1);
+            m_remoteDeviceName = fields.mid(2).join(" ").trimmed();
             m_remoteStatus = "Paired";
             emit remoteStatusChanged();
             qInfo("[vcr.remote] found %s at %s", qPrintable(m_remoteName), qPrintable(m_remoteAddress));
@@ -2333,17 +2342,28 @@ void VcrHardwareController::connectRemote() {
         return;
 
     ::fcntl(m_remoteSocket, F_SETFL, O_NONBLOCK);
+    m_remoteConnecting = false;
     sockaddr_rc address{};
     address.rc_family = AF_BLUETOOTH;
     address.rc_channel = static_cast<uchar>(m_remoteChannel);
     str2ba(qPrintable(m_remoteAddress), &address.rc_bdaddr);
 
     if (::connect(m_remoteSocket, reinterpret_cast<sockaddr *>(&address), sizeof(address)) < 0) {
-        if (errno != EINPROGRESS && errno != EAGAIN && errno != EINTR) {
+        if (errno == EINPROGRESS || errno == EAGAIN || errno == EINTR) {
+            m_remoteConnecting = true;
+            m_remoteStatus = "Connecting";
+            emit remoteStatusChanged();
+        } else {
             ::close(m_remoteSocket);
             m_remoteSocket = -1;
+            m_remoteConnecting = false;
             m_lastRemoteReconnectMs = QDateTime::currentMSecsSinceEpoch();
+            m_remoteStatus = "Disconnected / retrying";
+            emit remoteStatusChanged();
         }
+    } else {
+        m_remoteStatus = "Connected";
+        emit remoteStatusChanged();
     }
 #else
     Q_UNUSED(m_remoteChannel);
@@ -2354,6 +2374,22 @@ void VcrHardwareController::readRemoteSocket() {
 #ifdef VCR_BLUETOOTH_AVAILABLE
     if (m_remoteSocket < 0)
         return;
+
+    if (m_remoteConnecting) {
+        int socketError = 0;
+        socklen_t errorSize = sizeof(socketError);
+        if (::getsockopt(m_remoteSocket, SOL_SOCKET, SO_ERROR, &socketError, &errorSize) < 0)
+            socketError = errno;
+        if (socketError != 0) {
+            closeRemote();
+            m_remoteStatus = "Disconnected / retrying";
+            emit remoteStatusChanged();
+            return;
+        }
+        m_remoteConnecting = false;
+        m_remoteStatus = "Connected";
+        emit remoteStatusChanged();
+    }
 
     char buffer[512];
     const ssize_t count = ::recv(m_remoteSocket, buffer, sizeof(buffer) - 1, 0);
@@ -2415,6 +2451,7 @@ void VcrHardwareController::closeRemote() {
         ::close(m_remoteSocket);
         m_remoteSocket = -1;
     }
+    m_remoteConnecting = false;
     m_remoteRxBuffer.clear();
 #endif
     m_remoteStatus = m_remoteAddress.isEmpty() ? QStringLiteral("Disconnected") : QStringLiteral("Disconnected / reconnecting");
@@ -2430,15 +2467,15 @@ void VcrHardwareController::pollRemote() {
             discoverRemoteAddress();
         return;
     }
-    if (m_remoteSocket < 0) {
+    if (m_remoteConnecting) {
+        readRemoteSocket();
+    } else if (m_remoteSocket < 0) {
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         if (now - m_lastRemoteReconnectMs >= 15000) {
             m_lastRemoteReconnectMs = now;
             connectRemote();
         }
     } else {
-        m_remoteStatus = "Connected";
-        emit remoteStatusChanged();
         readRemoteSocket();
     }
 #else

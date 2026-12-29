@@ -229,10 +229,12 @@ private:
 
     bool m_remoteAvailable = false;
     QString m_remoteName = "VCR_REMOTE";
+    QString m_remoteDeviceName;
     QString m_remoteAddress;
     int m_remoteChannel = 1;
     QString m_remoteStatus = "Checking";
     int m_remoteSocket = -1;
+    bool m_remoteConnecting = false;
     QString m_remoteRxBuffer;
     qint64 m_lastRemoteReconnectMs = 0;
 
