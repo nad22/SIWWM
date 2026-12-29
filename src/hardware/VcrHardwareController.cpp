@@ -2519,8 +2519,12 @@ void VcrHardwareController::readRemoteSocket() {
                 if (event == "CHAPTER_PREV") event = "PREV";
                 if (event == "OK") event = "SELECT";
             }
-            if (!event.isEmpty())
+            if (!event.isEmpty()) {
+                // The remote sends one command per press and never a release. Without the
+                // release, InputManager treats the button as held and auto-repeats it.
                 emit actionRequested(event);
+                emit actionReleased(event);
+            }
         }
     } else if (count == 0) {
         qWarning("[vcr.remote] connection closed by remote");
