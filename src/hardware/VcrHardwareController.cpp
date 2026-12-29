@@ -2111,15 +2111,42 @@ void VcrHardwareController::pairRemoteDevice(const QString &address) {
     m_remoteStatus = "Pairing";
     emit remoteStatusChanged();
     QProcess *process = new QProcess(this);
-    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
-        if (error != QProcess::FailedToStart)
-            return;
+    // BlueZ only stores the link key while an agent is registered, and "bluetoothctl pair"
+    // does not register one. Keep an interactive bluetoothctl open as agent while pairing.
+    QProcess *agent = new QProcess(this);
+    agent->setProcessChannelMode(QProcess::MergedChannels);
+    const auto stopAgent = [agent] {
+        agent->disconnect();
+        agent->kill();
+        agent->waitForFinished(1000);
+        agent->deleteLater();
+    };
+    const auto fail = [this, process, stopAgent](const char *reason) {
+        qWarning("[vcr.remote] pairing failed: %s", reason);
+        stopAgent();
+        process->disconnect();
         process->deleteLater();
         m_remotePairing = false;
         m_remoteStatus = "Pairing failed";
         emit remoteStatusChanged();
+    };
+    connect(agent, &QProcess::errorOccurred, this, [fail](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            fail("bluetoothctl did not start");
     });
-    connect(process, &QProcess::finished, this, [this, process, address](int, QProcess::ExitStatus) {
+    connect(agent, &QProcess::readyRead, process, [agent, process, address, output = QByteArray()]() mutable {
+        output += agent->readAll();
+        if (process->state() == QProcess::NotRunning && output.contains("Agent registered")) {
+            output.clear();
+            process->start("bluetoothctl", {"pair", address});
+        }
+    });
+    connect(process, &QProcess::errorOccurred, this, [fail](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            fail("bluetoothctl did not start");
+    });
+    connect(process, &QProcess::finished, this, [this, process, stopAgent, address](int, QProcess::ExitStatus) {
+        stopAgent();
         process->deleteLater();
         m_remotePairing = false;
 
@@ -2127,7 +2154,10 @@ void VcrHardwareController::pairRemoteDevice(const QString &address) {
         QProcess info;
         info.start("bluetoothctl", {"info", address});
         info.waitForFinished(3000);
-        if (!info.readAllStandardOutput().contains("Paired: yes")) {
+        const QByteArray deviceInfo = info.readAllStandardOutput();
+        if (deviceInfo.contains("Bonded: no"))
+            qWarning("[vcr.remote] pairing with %s was not stored", qPrintable(address));
+        if (!deviceInfo.contains("Paired: yes")) {
             qWarning("[vcr.remote] pairing with %s failed: %s", qPrintable(address),
                      process->readAllStandardOutput().trimmed().constData());
             m_remoteStatus = "Pairing failed";
@@ -2147,8 +2177,13 @@ void VcrHardwareController::pairRemoteDevice(const QString &address) {
         emit stateChanged();
         connectRemote();
     });
-    QTimer::singleShot(30000, process, [process] { process->kill(); });
-    process->start("bluetoothctl", {"pair", address});
+    QTimer::singleShot(30000, process, [process, fail] {
+        if (process->state() == QProcess::NotRunning)
+            fail("no Bluetooth agent");
+        else
+            process->kill();
+    });
+    agent->start("bluetoothctl", {"--agent", "NoInputNoOutput"});
 #else
     Q_UNUSED(address);
     m_remoteStatus = "Bluetooth unavailable";

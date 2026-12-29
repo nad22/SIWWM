@@ -255,6 +255,9 @@ assert.doesNotMatch(normalizedHardwareSource,
     /"bluetoothctl", \{"connect"/,
     "Bluetooth pairing must connect through RFCOMM, not a BlueZ profile");
 assert.match(normalizedHardwareSource,
+    /Agent registered[\s\S]*?"bluetoothctl", \{"pair", address\}[\s\S]*?"--agent", "NoInputNoOutput"/,
+    "Bluetooth pairing must hold an agent so BlueZ stores the link key");
+assert.match(normalizedHardwareSource,
     /rfkill.*unblock.*bluetooth/,
     "Bluetooth discovery must unblock the Pi adapter");
 assert.match(normalizedHardwareSource,
