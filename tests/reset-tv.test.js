@@ -147,6 +147,9 @@ assert.ok(![18, 19, 21].some(pin => Object.values(hardwareConfig.buttons.pins).i
 assert.match(hardwareSource,
     /pin == 18 \|\| pin == 19 \|\| pin == 21/,
     "I2S GPIO pins must be protected from button claiming");
+assert.match(normalizedHardwareSource,
+    /switchReader = [\s\S]*?if \(m_gpioRegisters[\s\S]*?readGpioRegister\(pin\)[\s\S]*?make_unique<ServoSafetyMonitor>\([\s\S]*?switchReader\(m_loadPin\), switchReader\(m_loadEndstopPin\)/,
+    "the servo safety monitor must read the switches from the same source as the buttons");
 
 const playerSource = fs.readFileSync(path.join(__dirname, "..", "src", "player", "MpvController.cpp"), "utf8");
 const normalizedPlayerSource = playerSource.replace(/\r\n/g, "\n");

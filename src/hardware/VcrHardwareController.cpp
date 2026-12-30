@@ -21,6 +21,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <cstring>
 #include <cerrno>
 #include <mutex>
@@ -79,9 +80,12 @@ struct VcrHardwareController::DisplayIoState {
 };
 
 struct VcrHardwareController::ServoSafetyMonitor {
+    // Reads one switch; false if its state is unknown. Called from the monitor's thread.
+    using SwitchReader = std::function<bool(bool &pressed)>;
+
     QString dutyPath;
-    QString loadPath;
-    QString endstopPath;
+    SwitchReader readLoad;
+    SwitchReader readEndstop;
     std::mutex mutex;
     std::condition_variable changed;
     std::chrono::steady_clock::time_point deadline;
@@ -92,8 +96,8 @@ struct VcrHardwareController::ServoSafetyMonitor {
     bool shuttingDown = false;
     std::thread worker;
 
-    ServoSafetyMonitor(const QString &duty, const QString &load, const QString &endstop)
-        : dutyPath(duty), loadPath(load), endstopPath(endstop) {
+    ServoSafetyMonitor(const QString &duty, SwitchReader load, SwitchReader endstop)
+        : dutyPath(duty), readLoad(std::move(load)), readEndstop(std::move(endstop)) {
         worker = std::thread([this] { run(); });
     }
 
@@ -107,17 +111,6 @@ struct VcrHardwareController::ServoSafetyMonitor {
         }
         changed.notify_one();
         worker.join();
-    }
-
-    static bool readSwitch(const QString &path, bool &pressed) {
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly))
-            return false;
-        const QByteArray value = file.readAll().trimmed();
-        if (value != "0" && value != "1")
-            return false;
-        pressed = value == "0";
-        return true;
     }
 
     bool writePulse(int pulseUs) const {
@@ -138,8 +131,8 @@ struct VcrHardwareController::ServoSafetyMonitor {
         std::lock_guard<std::mutex> lock(mutex);
         bool loadPressed = false;
         bool endstopPressed = false;
-        const bool loadReadable = readSwitch(loadPath, loadPressed);
-        const bool endstopReadable = !isLoading || readSwitch(endstopPath, endstopPressed);
+        const bool loadReadable = readLoad(loadPressed);
+        const bool endstopReadable = !isLoading || readEndstop(endstopPressed);
         if (active || maxRunMs <= 0 || !loadReadable || !endstopReadable ||
             !loadPressed || (isLoading && endstopPressed)) {
             qWarning("[vcr.servo] safety monitor refused start: active=%d load=%d load_readable=%d endstop=%d endstop_readable=%d limit_ms=%d",
@@ -192,8 +185,8 @@ struct VcrHardwareController::ServoSafetyMonitor {
             }
             bool loadPressed = false;
             bool endstopPressed = false;
-            const bool gpioOk = readSwitch(loadPath, loadPressed) &&
-                                (!loading || readSwitch(endstopPath, endstopPressed));
+            const bool gpioOk = readLoad(loadPressed) &&
+                                (!loading || readEndstop(endstopPressed));
             const bool timedOut = std::chrono::steady_clock::now() >= deadline;
             if (stopRequested || !gpioOk || !loadPressed || (loading && endstopPressed) || timedOut) {
                 const bool ok = writePulse(neutralPulseUs);
@@ -355,11 +348,15 @@ void VcrHardwareController::openGpioRegisters() {
 #endif
 }
 
+bool VcrHardwareController::readGpioRegister(int bcmPin) const {
+    constexpr int kLevelRegister = 0x34 / 4;   // GPLEV0
+    return (m_gpioRegisters[kLevelRegister] >> bcmPin) & 1;
+}
+
 bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
 #ifdef Q_OS_LINUX
     if (m_gpioRegisters && bcmPin >= 0 && bcmPin < 32) {
-        constexpr int kLevelRegister = 0x34 / 4;   // GPLEV0
-        value = (m_gpioRegisters[kLevelRegister] >> bcmPin) & 1 ? QStringLiteral("1") : QStringLiteral("0");
+        value = readGpioRegister(bcmPin) ? QStringLiteral("1") : QStringLiteral("0");
         return true;
     }
     const int resolvedPin = resolveGpioPin(bcmPin);
@@ -1640,11 +1637,28 @@ void VcrHardwareController::initServos() {
     if (!m_servosAvailable)
         return;
 
-    const QString gpioRoot = QStringLiteral("/sys/class/gpio/gpio");
+    // The same source as the buttons: sysfs is only exported when the registers are unavailable.
+    const auto switchReader = [this](int pin) -> ServoSafetyMonitor::SwitchReader {
+        if (m_gpioRegisters && pin >= 0 && pin < 32) {
+            return [this, pin](bool &pressed) {
+                pressed = !readGpioRegister(pin);
+                return true;
+            };
+        }
+        const QString path = QStringLiteral("/sys/class/gpio/gpio%1/value").arg(resolveGpioPin(pin));
+        return [path](bool &pressed) {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly))
+                return false;
+            const QByteArray value = file.readAll().trimmed();
+            if (value != "0" && value != "1")
+                return false;
+            pressed = value == "0";
+            return true;
+        };
+    };
     m_servoSafety = std::make_unique<ServoSafetyMonitor>(
-        m_servo1Dir + "/duty_cycle",
-        gpioRoot + QString::number(resolveGpioPin(m_loadPin)) + "/value",
-        gpioRoot + QString::number(resolveGpioPin(m_loadEndstopPin)) + "/value");
+        m_servo1Dir + "/duty_cycle", switchReader(m_loadPin), switchReader(m_loadEndstopPin));
     qInfo("[vcr.hardware] servo outputs held at duty=0 until LOAD or EJECT");
 #else
     Q_UNUSED(m_servoPeriodNs);

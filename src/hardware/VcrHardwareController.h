@@ -222,6 +222,7 @@ private:
     bool m_displayDimmed = false;
     bool m_displayClockMode = true;
     void openGpioRegisters();
+    bool readGpioRegister(int bcmPin) const;
     const volatile quint32 *m_gpioRegisters = nullptr;
     bool m_tapeLoaded = false;
     bool m_playbackPaused = false;
