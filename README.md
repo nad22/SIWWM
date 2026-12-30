@@ -16,13 +16,13 @@ See `config/vcr-hardware.json` for the Raspberry Pi hardware mapping. Hardware a
 | [Servo Configuration](docs/40-servos.md) | PWM channels, pulse values, sequences, limits, and safety |
 | [Wiring and Commissioning](docs/50-wiring.md) | Pin wiring, latch schematic, firmware block, and acceptance tests |
 | [Raspberry Pi Installation](docs/30-installation.md) | OS setup, installer, hardware verification, updates, and troubleshooting |
-| [ESP32 Remote](docs/60-esp32-remote.md) | Firmware pin map, Bluetooth pairing, commands, and debugging |
+| [ESP32 Remote](docs/60-esp32-remote.md) | Parts, wiring, firmware build, Bluetooth pairing, commands, and debugging |
 | [End-User Installation](INSTALL.md) | Full Raspberry Pi, macOS, and Linux installation instructions |
 | [240-MP Architecture](ARCHITECTURE.md) | Upstream module, navigation, backend, and mpv architecture |
 | [Building](BUILDING.md) | Development builds and release workflow |
 | [Contributing](CONTRIBUTING.md) | Development principles and contribution workflow |
 
-The VCR-RPi hardware project is the source of the physical platform; this repository is the replacement application and should be used as the authority for SIWWM installation and hardware operation.
+This repository fully replaces the earlier VCR-RPi project. It contains everything SIWWM needs, including the [ESP32 remote firmware](firmware/esp32-remote/).
 
 ---
 

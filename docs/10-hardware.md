@@ -91,7 +91,7 @@ Run `scripts/setup-nfc-reader.sh` for reader permissions and PC/SC setup.
 
 ## ESP32 Remote
 
-The Bluetooth remote uses the device name `VCR_REMOTE` and RFCOMM channel 1. Pair and trust it through `bluetoothctl`.
+The Bluetooth remote uses the device name `VCR_REMOTE` and RFCOMM channel 1. See [ESP32 Remote](60-esp32-remote.md) for parts, wiring, and firmware.
 
 ## Power Latch Parts
 

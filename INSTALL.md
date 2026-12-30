@@ -128,8 +128,9 @@ agent on
 scan on
 trust <MAC_ADDRESS>
 pair <MAC_ADDRESS>
-connect <MAC_ADDRESS>
 ```
+
+Or pair it in **Settings > ESP32 Remote**. SIWWM then connects by itself. To build and flash the remote's firmware, see [ESP32 Remote](docs/60-esp32-remote.md#firmware-build).
 
 Inspect controller logs:
 

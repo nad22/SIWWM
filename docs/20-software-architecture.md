@@ -76,6 +76,7 @@ NFC cards route through the NFC module and can hand off to another module. Bluet
 ## Configuration Files
 
 - `config/vcr-hardware.json`: runtime hardware map
+- `firmware/esp32-remote/include/config.h`: remote pins, timing, and encoder steps (needs reflashing)
 - `config/config.txt.example`: Raspberry Pi firmware configuration template
 - `/boot/firmware/config.txt`: active Pi firmware configuration
 - Application data directory: module settings and runtime state
