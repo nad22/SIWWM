@@ -244,7 +244,7 @@ app constants →
 |---|---|---|---|
 | **App constants** | `--input-ipc-server`, `--input-conf`, `--osc`, `--script`, `--log-file`, `--no-input-terminal` | App only | command-line |
 | **App per-playback** | `--start`, `--aid`, `--sub-file`, `--http-header-fields` (stream URL, tokens) | App only | command-line |
-| **App presentation** | `--panscan` (Auto Crop), `--video-output-levels` (Video Levels) | User, via a Settings row | command-line |
+| **App presentation** | `--panscan` (Auto Crop), `--video-output-levels` (Video Levels), `deinterlace` (De-Interlace) | User, via a Settings row | command-line (`deinterlace`: set by `mpv-shuttle.lua`, because mpv versions without `auto` reject it at start) |
 | **Device decode** | `--vo` / `--gpu-context` / `--hwdec` | App auto-detects; user may override via `mpv_video_args` | command-line |
 | **User prefs** | `deinterlace`, `cache`, `sub-scale`, `audio-device`, profiles | User | `mpv.conf` |
 
@@ -257,6 +257,8 @@ app constants →
 The on-screen controls mpv shows during playback are custom Lua scripts in `scripts/` (`mpv-osc.lua` for normal playback, `mpv-osc-ambient.lua` for Ambient Mode), loaded via mpv's `--script=` flag. Options are passed in with `--script-opts=` (e.g. `transcode-offset=<sec>`). The remote's key events reach these scripts through the `keypress` IPC bridge described above.
 
 **Skip button (intro/credits).** Module-agnostic: a Player calls `mpvController.showOsdSkipPrompt()` when the playhead enters a skippable segment (adds a focused SKIP button and opens the menu) and `clearOsdPrompt()` when it leaves. Pressing SKIP sends a `skip-segment` script message, which `MpvController` surfaces as `skipRequested()`; the Player seeks past the segment itself. Where the segments come from is the module's business — Jellyfin fetches `/MediaSegments/{id}`, Plex reads the `Marker` array that `includeMarkers=1` adds to `/library/metadata/{key}` (parsed into `markers` by `buildItemDetail`). Plex gates its skip settings on the **signed-in account's** Plex Pass (`subscription.active` / the `plexpass` role from plex.tv `/api/v2/user`, cached as `account_plex_pass`) rather than the active profile's: managed users get skip through the Home admin's Pass, and plex.tv's per-user `entitlements` list is platform names, not features. The Player re-checks it via `has_plex_pass()` because module settings are shared by every profile. Gating on the signed-in account (not on whether the server returned markers) is deliberate: it mirrors the official Plex clients, which tie skip to the account's Pass.
+
+**Spooling (FF / REW).** `scripts/mpv-shuttle.lua` does the spooling inside mpv; `MpvController::shuttle()` only sends direction and speed. Forward, it plays faster for as long as the device can decode that fast. Otherwise, and for rewinding, it seeks along a clock and sends each seek only after the previous one has put its picture on screen. Do not go back to seeking on a fixed timer: the seeks overtake a slow decoder and the picture freezes. `tests/mpv-shuttle.py` checks it against a real mpv.
 
 ### Raspberry Pi headless hand-off (EGLFS)
 

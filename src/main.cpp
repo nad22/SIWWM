@@ -373,7 +373,7 @@ int main(int argc, char *argv[]) {
                          } else if (event == "EJECT_STARTED") {
                              mpvController.stop();
                          } else if (event == "PLAY" || event == "PLAY_PAUSE" || event == "PLAYPAUSE" || event == "PAUSE") {
-                             if (mpvController.isPaused())
+                             if (mpvController.isPaused() || mpvController.shuttling())
                                  vcrHardware.playEffect("play");
                              if (mpvController.shuttling())
                                  mpvController.stopShuttle();
@@ -389,9 +389,15 @@ int main(int argc, char *argv[]) {
                          } else if (event == "RW" || event == "REWIND" || event == "FAST_REWIND") {
                              mpvController.shuttle(-1, skipSeconds("rw_seconds", 30.0), skipSeconds("spool_step", 5.0));
                          } else if (event == "+10" || event == "10_PLUS" || event == "FORWARD_10" || event == "SEEK:+10") {
-                             mpvController.sendKey("RIGHT");
+                             if (mpvController.shuttling())
+                                 mpvController.seekRelative(10);
+                             else
+                                 mpvController.sendKey("RIGHT");
                          } else if (event == "-10" || event == "10_MINUS" || event == "REWIND_10" || event == "SEEK:-10") {
-                             mpvController.sendKey("LEFT");
+                             if (mpvController.shuttling())
+                                 mpvController.seekRelative(-10);
+                             else
+                                 mpvController.sendKey("LEFT");
                          } else if (event == "TIME_TOGGLE") {
                              vcrHardware.toggleDisplayClock();
                          } else {

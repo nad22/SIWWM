@@ -146,6 +146,10 @@ private:
     // value for --video-output-levels ("limited"/"full"), or empty on Auto/unset.
     QString videoOutputLevels() const;
 
+    // App-level "deinterlace" setting (default "Off"). Returns mpv's deinterlace value
+    // ("auto"/"yes"), or empty for "Off".
+    QString deinterlaceMode() const;
+
     // Owner token handed to DisplayHandoff, so the app can tell who has the screen.
     static constexpr const char *kHandoffOwner = "mpv";
 
@@ -159,10 +163,11 @@ private:
     QTimer       *m_watchdogTimer  = nullptr;
     qint64        m_lastIpcEventMs = 0;
     bool          m_paused         = false;  // mirrors mpv's pause property (watchdog exemption)
-    QTimer       *m_shuttleTimer   = nullptr;
     int           m_shuttleDir     = 0;
     double        m_shuttleSpeed   = 0;
     QElapsedTimer m_shuttlePress;
+    QElapsedTimer m_shuttleReport;
+    void          endShuttle();
     QString       m_appRoot;
     QString       m_dataRoot;
     QString       m_socketPath;

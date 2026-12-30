@@ -131,6 +131,17 @@ FocusScope {
             moduleId: ""
         })
 
+        // De-interlacing for old broadcast and DVD material. Takes effect on the next video.
+        items.push({
+            type: "list_single",
+            key: "deinterlace",
+            label: "De-Interlace",
+            options: ["Off", "Auto", "On"],
+            value: appSettings["deinterlace"] || "Off",
+            description: "Removes comb lines from interlaced video\n[AUTO] Interlaced videos only  [ON] Always",
+            moduleId: ""
+        })
+
         // Zaparoo NFC start delay — waits after a card/read event before
         // Zaparoo launches the mapped SIWWM media.
         items.push({

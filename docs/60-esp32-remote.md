@@ -143,7 +143,7 @@ The +10 and -10 buttons always seek 10 seconds, or scroll three rows in a list. 
 
 ## Long Press
 
-- **FF / RW, short press:** spool until Play is pressed. Each further press goes to the next speed.
+- **FF / RW, short press:** spool until Play is pressed. Each further press goes to the next speed. The speeds are multiples of normal playback, 2x or more; low speeds look smoothest.
 - **FF / RW, held for half a second or longer:** spool only while the button is held, then play.
 - **Up / Down / Left / Right, held:** repeat in lists, glide in games.
 - **OK, held:** keeps firing in Static Storm and Tape Drift.

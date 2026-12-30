@@ -70,6 +70,8 @@ MpvController::MpvController(const QString &appRoot, const QString &dataRoot,
     });
     connect(m_ipc, &QLocalSocket::readyRead, this, &MpvController::onIpcReadyRead);
 
+    connect(this, &MpvController::playbackEnded, this, &MpvController::endShuttle);
+
     m_connectTimer = new QTimer(this);
     m_connectTimer->setInterval(100);
     connect(m_connectTimer, &QTimer::timeout, this, &MpvController::tryConnectIpc);
@@ -232,6 +234,7 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
     // media keys work anytime mpv is playing, not just inside a given module.
     if (m_hasMediaKeysScript)
         args << QString("--script=%1").arg(m_appRoot + "/scripts/mpv-media-keys.lua");
+    args << QString("--script=%1").arg(m_appRoot + "/scripts/mpv-shuttle.lua");
 
     // Screen saver Lua script — only loaded when the user has opted in via the
     // screensaver_timeout setting (a positive number of seconds; "OFF" parses
@@ -298,6 +301,9 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
     QStringList scriptOpts;
     if (m_tvMode)
         scriptOpts << QStringLiteral("vcr-tv-mode=1");
+    const QString deinterlace = deinterlaceMode();
+    if (!deinterlace.isEmpty())
+        scriptOpts << QStringLiteral("vcr-deinterlace=%1").arg(deinterlace);
     if (transcodeOffsetSec > 0.5f)
         scriptOpts << QString("transcode-offset=%1").arg(double(transcodeOffsetSec), 0, 'f', 3);
     if (screensaverTimeout > 0)
@@ -592,10 +598,17 @@ void MpvController::seekTo(int positionMs) {
 }
 
 void MpvController::seekRelative(double seconds) {
-    sendCommand({"seek", seconds, "relative"});
+    if (m_shuttleDir != 0)
+        sendCommand({"script-message", "240mp-shuttle-jump", QString::number(seconds)});
+    else
+        sendCommand({"seek", seconds, "relative"});
 }
 
 void MpvController::seekStep(double seconds) {
+    if (m_shuttleDir != 0) {
+        seekRelative(seconds);
+        return;
+    }
     // Keyframes can be several seconds apart, so short steps need an exact seek to move at all.
     sendCommand({"seek", seconds, qAbs(seconds) < 10 ? "relative+exact" : "relative"});
     sendCommand({"script-message", "240mp-osd-menu-show"});
@@ -626,28 +639,11 @@ void MpvController::shuttle(int direction, double baseSpeed, double stepSpeed) {
     if (m_shuttleDir == direction) {
         m_shuttleSpeed += stepSpeed;
     } else {
-        if (m_shuttleDir == 0)
-            sendCommand({"set_property", "pause", true});
         m_shuttleDir = direction;
-        m_shuttleSpeed = baseSpeed;
+        m_shuttleSpeed = qMax(2.0, baseSpeed);   // 1x would just be playback
     }
-    if (!m_shuttleTimer) {
-        m_shuttleTimer = new QTimer(this);
-        m_shuttleTimer->setInterval(200);
-        connect(m_shuttleTimer, &QTimer::timeout, this, [this] {
-            if (m_shuttleDir < 0 && m_position <= 500) {
-                stopShuttle();
-                return;
-            }
-            sendCommand({"seek", m_shuttleDir * m_shuttleSpeed * 0.2, "relative"});
-        });
-        connect(this, &MpvController::playbackEnded, this, [this] {
-            m_shuttleTimer->stop();
-            m_shuttleDir = 0;
-            emit shuttleChanged(0);
-        });
-    }
-    m_shuttleTimer->start();
+    sendCommand({"script-message", "240mp-shuttle", QString::number(m_shuttleDir),
+                 QString::number(m_shuttleSpeed)});
     emit shuttleChanged(m_shuttleDir);
     sendCommand({"script-message", "240mp-transport",
                  QString("%1 %2X").arg(direction > 0 ? "FF" : "REW").arg(qRound(m_shuttleSpeed)), "1"});
@@ -656,11 +652,16 @@ void MpvController::shuttle(int direction, double baseSpeed, double stepSpeed) {
 void MpvController::stopShuttle() {
     if (m_shuttleDir == 0)
         return;
-    m_shuttleTimer->stop();
+    endShuttle();
+    sendCommand({"script-message", "240mp-shuttle", "0", "0"});
+    sendCommand({"script-message", "240mp-transport", "PLAY", "0"});
+}
+
+void MpvController::endShuttle() {
+    if (m_shuttleDir == 0)
+        return;
     m_shuttleDir = 0;
     emit shuttleChanged(0);
-    sendCommand({"set_property", "pause", false});
-    sendCommand({"script-message", "240mp-transport", "PLAY", "0"});
 }
 
 void MpvController::releaseShuttleButton() {
@@ -725,6 +726,8 @@ void MpvController::onIpcReadyRead() {
                         emit subtitleCycleRequested();
                     else if (msg == "cycle-audio")
                         emit audioCycleRequested();
+                    else if (msg == "shuttle-ended")
+                        endShuttle();
                 }
             }
             continue;
@@ -746,6 +749,10 @@ void MpvController::onIpcReadyRead() {
         const double val = data.toDouble();
         if (name == "time-pos") {
             m_position = int(val * 1000.0);
+            // Spooling reports up to hundreds of positions a second; the UI and OLED need a few.
+            if (m_shuttleDir != 0 && m_shuttleReport.isValid() && m_shuttleReport.elapsed() < 100)
+                continue;
+            m_shuttleReport.start();
             emit positionChanged(m_position);
         } else if (name == "duration") {
             m_duration = int(val * 1000.0);
@@ -991,6 +998,18 @@ QString MpvController::videoOutputLevels() const {
         return QStringLiteral("limited");
     if (v.compare(QStringLiteral("Full"), Qt::CaseInsensitive) == 0)
         return QStringLiteral("full");
+    return {};
+}
+
+QString MpvController::deinterlaceMode() const {
+    // Default "Off" → nothing is set, so a deinterlace= line in mpv.conf still applies.
+    if (!m_appCore)
+        return {};
+    const QString v = m_appCore->get_setting(QString(), "deinterlace").toString();
+    if (v.compare(QStringLiteral("Auto"), Qt::CaseInsensitive) == 0)
+        return QStringLiteral("auto");
+    if (v.compare(QStringLiteral("On"), Qt::CaseInsensitive) == 0)
+        return QStringLiteral("yes");
     return {};
 }
 
