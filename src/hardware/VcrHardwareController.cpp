@@ -1100,12 +1100,9 @@ void VcrHardwareController::renderDisplay() {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (!m_tvMode && m_trackingUntilMs > now)
         drawText(1, 0, "TRACKING");
-    if (m_cassetteStatusUntilMs > now &&
-        m_cassetteStatus.compare("EJECT", Qt::CaseInsensitive) != 0)
-        drawText(128 - m_cassetteStatus.size() * 4, 0, m_cassetteStatus);
 
-    // Shares the top row with TRACKING/LOAD; x keeps a margin for the pixel shift.
-    if (showClock && m_trackingUntilMs <= now && m_cassetteStatusUntilMs <= now) {
+    // Shares the top row with TRACKING; x keeps a margin for the pixel shift.
+    if (showClock && m_trackingUntilMs <= now) {
         static const char *const weekdays[] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
         const int day = QDate::currentDate().dayOfWeek() - 1;
         drawText(4 + day * 18, 1, weekdays[day]);
@@ -1441,10 +1438,6 @@ void VcrHardwareController::updateDisplayMaintenance() {
         m_displayStallLogged = false;
     }
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (m_cassetteStatusUntilMs > 0 && now >= m_cassetteStatusUntilMs) {
-        m_cassetteStatusUntilMs = 0;
-        renderDisplay();
-    }
     if (m_tvMode || m_displayClockMode)
         renderDisplay();
     if (m_displayDimTimeoutMin > 0 && !m_displayDimmed &&
@@ -2324,8 +2317,6 @@ void VcrHardwareController::triggerLoad() {
 
     m_loadSwitchConsumed = true;
     m_servoSequence = ServoSequence::Load;
-    m_cassetteStatus = "LOAD";
-    m_cassetteStatusUntilMs = QDateTime::currentMSecsSinceEpoch() + 3000;
     m_servoStartedMs = QDateTime::currentMSecsSinceEpoch();
     m_servoPhase = 0;
     if (!startServo1(m_servo1LoadPulseUs, m_servo1LoadMaxRunMs, true)) {
@@ -2363,8 +2354,6 @@ void VcrHardwareController::triggerEject() {
 
     QTimer::singleShot(m_ejectSoundDelayMs, this, [this]() { playEffect("eject"); });
     m_servoSequence = ServoSequence::Eject;
-    m_cassetteStatus = "EJECT";
-    m_cassetteStatusUntilMs = QDateTime::currentMSecsSinceEpoch() + 3000;
     m_servoStartedMs = QDateTime::currentMSecsSinceEpoch();
     m_servoPhaseMs = m_servoStartedMs;
     m_servoPhase = 0;

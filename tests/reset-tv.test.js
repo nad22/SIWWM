@@ -130,7 +130,7 @@ assert.match(hardwareSource,
     /if \(m_tvMode\)\s*status = "TV - ORF 1";/,
     "TV mode must show TV - ORF 1 in the center status row");
 assert.match(hardwareSource,
-    /if \(showClock && m_trackingUntilMs <= now && m_cassetteStatusUntilMs <= now\)/,
+    /if \(showClock && m_trackingUntilMs <= now\)/,
     "weekday must remain visible in TV mode");
 assert.ok(mainSource.indexOf('vcrHardware.setPlaybackState("PLAY", 0, 0') <
           mainSource.indexOf('vcrHardware.setTapeLoaded(name)'),

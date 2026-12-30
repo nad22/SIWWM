@@ -221,8 +221,6 @@ private:
     int m_displayPixelShiftStep = 0;
     bool m_displayDimmed = false;
     bool m_displayClockMode = true;
-    qint64 m_cassetteStatusUntilMs = 0;
-    QString m_cassetteStatus;
     bool m_tapeLoaded = false;
     bool m_playbackPaused = false;
     int m_shuttleDirection = 0;

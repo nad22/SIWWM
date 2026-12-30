@@ -135,13 +135,13 @@ mp.add_forced_key_binding("LEFT", "mk-seek-left-10", function() seek_with_menu("
 mp.add_forced_key_binding("NEXT", "mk-next", function() seek_with_menu("no-osd add chapter 1") end)
 mp.add_forced_key_binding("PREV", "mk-prev", function() seek_with_menu("no-osd add chapter -1") end)
 
--- Top-right transport label (FF/REW/PLAY/PAUSE/STOP); sticky labels stay until the next message.
+-- Top-right transport label (FF/REW/PLAY/PAUSE/STOP/LOAD/EJECT); sticky labels stay until the next message.
 local transport_overlay = mp.create_osd_overlay("ass-events")
 local transport_timer = nil
 local shuttle_active = false
 local play_pending = false   -- a new video has not been labelled PLAY yet
 
-local function show_transport(text, sticky)
+local function show_transport(text, sticky, seconds)
     shuttle_active = sticky
     play_pending = false
     local ww, wh = mp.get_osd_size()
@@ -154,7 +154,7 @@ local function show_transport(text, sticky)
         math.floor(ww * 0.96), math.floor(wh * 0.05), math.floor(wh * 0.06), text)
     transport_overlay:update()
     if not sticky then
-        transport_timer = mp.add_timeout(2, function() transport_overlay:remove() end)
+        transport_timer = mp.add_timeout(seconds or 2, function() transport_overlay:remove() end)
     end
 end
 
@@ -177,13 +177,17 @@ local function show_vcr_status(text, attempts)
         end
         return
     end
+    if text ~= "TRACKING" then
+        show_transport(text, false, 3)
+        return
+    end
     vcr_status_overlay.res_x = ww
     vcr_status_overlay.res_y = wh
     vcr_status_overlay.data = string.format(
         "{\\an7\\pos(%d,%d)\\fnVCR OSD Mono\\fs%d\\1c&HFFFFFF&\\3c&H000000&\\bord2\\shad0}%s",
         math.floor(ww * 0.04), math.floor(wh * 0.05), math.floor(wh * 0.06), text)
     vcr_status_overlay:update()
-    vcr_status_timer = mp.add_timeout(text == "TRACKING" and 2 or 3, function()
+    vcr_status_timer = mp.add_timeout(2, function()
         vcr_status_overlay:remove()
         vcr_status_timer = nil
     end)

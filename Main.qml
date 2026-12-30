@@ -239,9 +239,9 @@ Window {
     Text {
         text: root.vcrOsdText
         visible: text !== ""
-        anchors.left: parent.left
+        // TRACKING on the left, LOAD and EJECT on the right, as in scripts/mpv-media-keys.lua
+        x: text === "TRACKING" ? root.sw * 0.04 : root.sw * 0.96 - width
         anchors.top: parent.top
-        anchors.leftMargin: root.sw * 0.04
         anchors.topMargin: root.sh * 0.05
         z: 1000
         font.family: root.globalFont

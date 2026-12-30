@@ -56,20 +56,22 @@ assert(timers[#timers].seconds == 2)
 timers[#timers].callback()
 assert(status.removed == 1)
 
+local transport = overlays[2]
 events["file-loaded"]()
 local trackingTimer = timers[#timers]
 show("LOAD")
-assert(trackingTimer.killed and status.data:find("LOAD", 1, true))
+assert(trackingTimer.killed and transport.data:find("LOAD", 1, true))
+assert(transport.data:find("\\an9", 1, true), "LOAD belongs in the top right corner")
 assert(timers[#timers].seconds == 3)
 
 local loadTimer = timers[#timers]
 show("EJECT")
-assert(loadTimer.killed and status.data:find("EJECT", 1, true))
+assert(loadTimer.killed and transport.data:find("EJECT", 1, true))
 local ejectTimer = timers[#timers]
 show("INVALID")
-assert(not ejectTimer.killed and status.data:find("EJECT", 1, true))
+assert(not ejectTimer.killed and transport.data:find("EJECT", 1, true))
 ejectTimer.callback()
-assert(status.removed == 2)
+assert(transport.removed == 1)
 
 width, height = 0, 0
 show("LOAD")
@@ -77,7 +79,7 @@ local retry = timers[#timers]
 assert(retry.seconds == 0.1)
 width, height = 640, 480
 retry.callback()
-assert(status.data:find("LOAD", 1, true) and status.res_x == 640 and status.res_y == 480)
+assert(transport.data:find("LOAD", 1, true) and transport.res_x == 640 and transport.res_y == 480)
 assert(timers[#timers].seconds == 3)
 
 tvMode = true
@@ -85,10 +87,9 @@ local previousUpdates = status.updates
 events["file-loaded"]()
 assert(status.updates == previousUpdates)
 show("EJECT")
-assert(status.data:find("EJECT", 1, true))
+assert(transport.data:find("EJECT", 1, true))
 
 -- PLAY label
-local transport = overlays[2]
 local restart = events["playback-restart"]
 local shown = transport.updates
 observers.pause("pause", false)
