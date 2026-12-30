@@ -139,9 +139,11 @@ mp.add_forced_key_binding("PREV", "mk-prev", function() seek_with_menu("no-osd a
 local transport_overlay = mp.create_osd_overlay("ass-events")
 local transport_timer = nil
 local shuttle_active = false
+local play_pending = false   -- a new video has not been labelled PLAY yet
 
 local function show_transport(text, sticky)
     shuttle_active = sticky
+    play_pending = false
     local ww, wh = mp.get_osd_size()
     if ww == 0 or wh == 0 then return end
     if transport_timer then transport_timer:kill(); transport_timer = nil end
@@ -196,13 +198,31 @@ end
 
 mp.register_script_message("240mp-vcr-status", request_vcr_status)
 mp.register_event("file-loaded", function()
-    if mp.get_opt("vcr-tv-mode") ~= "1" then
-        request_vcr_status("TRACKING")
-    end
+    local tv_mode = mp.get_opt("vcr-tv-mode") == "1"
+    play_pending = not tv_mode and not shuttle_active
+    if not tv_mode then request_vcr_status("TRACKING") end
 end)
 
+-- Label a new video PLAY once its first frame is up; the screen size is unknown before.
+local function show_play(attempts)
+    if not play_pending or mp.get_property_bool("pause", false) then return end
+    local ww, wh = mp.get_osd_size()
+    if ww > 0 and wh > 0 then
+        show_transport("PLAY", false)
+    elseif attempts > 0 then
+        mp.add_timeout(0.1, function() show_play(attempts - 1) end)
+    end
+end
+mp.register_event("playback-restart", function() show_play(20) end)
+
 -- Pause is reported by mpv itself, so every pause source is labelled the same way.
+-- The first report is only the initial state.
+local pause_known = false
 mp.observe_property("pause", "bool", function(_, paused)
     if shuttle_active or paused == nil then return end
+    if not pause_known then
+        pause_known = true
+        if not paused then return end
+    end
     show_transport(paused and "PAUSE" or "PLAY", false)
 end)

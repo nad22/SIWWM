@@ -6,6 +6,8 @@ local bindings = {}
 local commands = {}
 local width, height = 1280, 720
 local tvMode = false
+local observers = {}
+local paused = false
 
 package.preload["mp.assdraw"] = function() return {} end
 
@@ -22,7 +24,8 @@ mp = {
     add_forced_key_binding = function(key, name, callback) bindings[key] = callback end,
     command = function(command) commands[#commands + 1] = command end,
     commandv = function(...) commands[#commands + 1] = table.concat({...}, " ") end,
-    observe_property = function() end,
+    observe_property = function(name, _, callback) observers[name] = callback end,
+    get_property_bool = function(name) return name == "pause" and paused end,
     get_osd_size = function() return width, height end,
     get_opt = function(name)
         if name == "vcr-tv-mode" and tvMode then return "1" end
@@ -83,5 +86,34 @@ events["file-loaded"]()
 assert(status.updates == previousUpdates)
 show("EJECT")
 assert(status.data:find("EJECT", 1, true))
+
+-- PLAY label
+local transport = overlays[2]
+local restart = events["playback-restart"]
+local shown = transport.updates
+observers.pause("pause", false)
+assert(transport.updates == shown, "the initial state must not be labelled")
+restart()
+assert(transport.updates == shown, "TV mode must not show PLAY")
+observers.pause("pause", true)
+assert(transport.data:find("PAUSE", 1, true), "pausing is labelled in TV mode too")
+
+tvMode = false
+width, height = 0, 0
+events["file-loaded"]()
+shown = transport.updates
+restart()
+assert(transport.updates == shown)
+width, height = 640, 480
+timers[#timers].callback()
+assert(transport.updates == shown + 1 and transport.data:find("PLAY", 1, true))
+assert(transport.data:find("\\an9", 1, true), "PLAY belongs in the top right corner")
+restart()
+assert(transport.updates == shown + 1, "seeking must not show PLAY again")
+
+events["file-loaded"]()
+messages["240mp-transport"]("FF 30X", "1")
+restart()
+assert(transport.data:find("FF 30X", 1, true), "PLAY must not replace a newer label")
 
 print("mpv VCR OSD tests passed")
