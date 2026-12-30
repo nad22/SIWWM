@@ -1,8 +1,23 @@
-// Lets bots play Tape Breaker and Static Storm: node tests/arcade.test.js
+// Lets bots play Tape Breaker, Static Storm and Tape Drift: node tests/arcade.test.js
 const assert = require("node:assert/strict");
 const { load } = require("./games-loader.js");
 const T = load("TapeBreakerEngine.js");
 const S = load("StaticStormEngine.js");
+const D = load("TapeDriftEngine.js");
+const { SOUNDS } = load("Sounds.js");
+
+const heard = new Set();
+function listen(s) {
+    for (const e of s.events) {
+        assert.ok(SOUNDS[e], `no sound for "${e}"`);
+        heard.add(e);
+    }
+    s.events = [];
+}
+for (const [name, notes] of Object.entries(SOUNDS))
+    for (const n of notes)
+        assert.ok(["square", "pulse", "triangle", "noise"].includes(n[0]) && n[1] >= 20 && n[2] >= 20
+            && n[3] > 0 && n[4] > 0 && n[4] <= 1 && n.length === 5, `bad note in ${name}`);
 
 function seeded(seed) {
     return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -32,6 +47,7 @@ function breaker(seed, skill, fps, aspect, maxLevel, maxTime) {
         if (s.hits !== hits) { hits = s.hits; offset = (rnd() - 0.5) * 1.6 * T.paddleHalf(s); }
         if (skill && ball) steer(T, s, ball.x + offset, 1 / fps);
         T.advance(s, 1 / fps);
+        listen(s);
         time += 1 / fps;
         if (s.level !== level) { longest = Math.max(longest, time - levelStart); levelStart = time; level = s.level; }
         s.drops.forEach(d => seen.add(d.key));
@@ -119,6 +135,7 @@ function storm(seed, skill, fps, aspect, maxTime) {
         }
         s.foes.forEach(f => { f.px = f.x; kinds.add(f.kind); });
         S.advance(s, 1 / fps);
+        listen(s);
         time += 1 / fps;
         assert.ok(s.foes.length <= S.MAX_FOES && s.shots.length <= S.MAX_SHOTS && s.sparks.length <= S.MAX_SPARKS);
         assert.ok(s.signal >= 0 && s.signal <= 100);
@@ -157,4 +174,77 @@ for (const [fps, aspect] of [[60, 1.365], [20, 1.365], [60, 1.82]]) {
     for (let i = 0; i < 61; i++) S.advance(s, 1 / 60);
     S.action(s); assert.ok(s.mode === "ready" && s.signal === 100 && s.score === 0);
 }
+// ---- Tape Drift
+
+function drift(seed, skill, fps, aspect, maxTime) {
+    const s = D.create(aspect, 1, seeded(seed));
+    let time = 0, magnets = 0, had = false;
+    D.action(s);
+    while (s.mode !== "over" && time < maxTime) {
+        if (skill) {
+            // Turn towards the closest debris, ahead of its movement, and fire.
+            let best = null, bestScore = 1e9;
+            for (const d of s.debris) {
+                let dx = D.wrapped(d.x - s.x, aspect), dy = D.wrapped(d.y - s.y, 1);
+                const t = Math.hypot(dx, dy) / D.SHOT_SPEED;
+                dx += (d.vx - s.vx) * t; dy += (d.vy - s.vy) * t;
+                const turn = D.wrapped(Math.atan2(dx, -dy) - s.turn.target, 2 * Math.PI);
+                const score = Math.hypot(dx, dy) + Math.abs(turn) * 0.1;
+                if (score < bestScore) { bestScore = score; best = turn; }
+            }
+            if (best !== null) D.movePlayer(s, Math.max(-48 / fps, Math.min(48 / fps, best / s.turn.step)), true);
+            if (!s.firing) D.action(s);
+            // A short push now and then
+            D.setThrust(s, time % 5 < 0.2);
+        }
+        D.advance(s, 1 / fps);
+        listen(s);
+        time += 1 / fps;
+        if (s.magnet && !had) magnets++;
+        had = !!s.magnet;
+        assert.ok(s.debris.length <= D.MAX_DEBRIS && s.shots.length <= D.MAX_SHOTS && s.lives <= D.MAX_LIVES);
+        for (const thing of [s, ...s.debris, ...s.shots])
+            assert.ok(thing.x >= 0 && thing.x <= aspect && thing.y >= 0 && thing.y <= 1, "must wrap around");
+        assert.ok(Math.hypot(s.vx, s.vy) < D.MAX_SPEED + 0.05);
+    }
+    return { s, time, magnets };
+}
+
+for (const [fps, aspect] of [[60, 1.365], [20, 1.365], [60, 1.82]]) {
+    const good = [], idle = [];
+    for (let seed = 1; seed <= 25; seed++) {
+        good.push(drift(seed, true, fps, aspect, 1800));
+        idle.push(drift(seed, false, fps, aspect, 1800));
+    }
+    console.log(`Tape Drift ${fps} fps, ${aspect}: bot reaches wave ${avg(good.map(g => g.s.wave)).toFixed(1)}`
+        + ` after ${avg(good.map(g => g.time)).toFixed(0)} s, idle game lasts ${avg(idle.map(g => g.time)).toFixed(0)} s`);
+    assert.ok(idle.every(g => g.s.mode === "over"), "doing nothing must lose");
+    assert.ok(avg(good.map(g => g.s.wave)) > 3, "a player who aims must get further");
+    assert.ok(good.some(g => g.magnets > 0), "magnets must appear");
+}
+
+{
+    const s = D.create(1.4, 1, seeded(1));
+    D.action(s); s.debris = [{ kind: "cassette", x: 0.7, y: 0.2, vx: 0, vy: 0, angle: 0, spin: 0 }];
+    D.movePlayer(s, 24, true);
+    for (let i = 0; i < 30; i++) D.advance(s, 1 / 60);
+    assert.ok(Math.abs(s.turn.pos - 2 * Math.PI) < 1e-3, "24 steps must be one full turn");
+    assert.equal(s.shots.length, 0);
+    D.action(s); D.release(s);
+    for (let i = 0; i < 30; i++) D.advance(s, 1 / 60);
+    assert.equal(s.debris.map(d => d.kind).join(), "reel,reel", "a cassette must break into two reels");
+    D.setThrust(s, true); for (let i = 0; i < 30; i++) D.advance(s, 1 / 60);
+    assert.ok(s.vy < -0.2 && Math.abs(s.vx) < 0.01, "thrust must push towards the nose");
+    D.togglePause(s); assert.ok(s.mode === "paused" && !s.thrusting && !s.firing);
+    const y = s.y; D.advance(s, 0.05); assert.equal(s.y, y);
+    D.action(s); s.safe = 0; const lives = s.lives;
+    s.debris = [{ kind: "screw", x: s.x, y: s.y, vx: 0, vy: 0, angle: 0, spin: 0 }];
+    D.advance(s, 1 / 60); assert.equal(s.lives, lives - 1); assert.ok(s.safe > 2);
+    s.debris = []; for (let i = 0; i < 140; i++) D.advance(s, 1 / 60);
+    assert.ok(s.wave === 2 && s.debris.length === 4, "the next wave must follow");
+    s.score = 4990; D.addScore(s, 20); assert.equal(s.lives, lives, "5000 points must give a life");
+    listen(s);
+}
+for (const name of ["resume", "pause", "volume", "won", "scored", "missed"]) heard.add(name);   // other games and menus
+assert.deepEqual(Object.keys(SOUNDS).filter(name => !heard.has(name)), [], "every sound must be used");
 console.log("Arcade tests passed");

@@ -37,7 +37,8 @@ var HOVER_TIME = 9           // a dropout then gives up and falls
 function create(aspect, sensitivity, random) {
     var s = {
         aspect: aspect, random: random || Math.random,
-        paddle: Glide.create(CART_HALF, aspect - CART_HALF, sensitivity)
+        paddle: Glide.create(CART_HALF, aspect - CART_HALF, sensitivity),
+        events: []           // sounds to play, see Sounds.js
     }
     newGame(s)
     return s
@@ -99,8 +100,9 @@ function movePlayer(s, steps, fine) {
 }
 
 function togglePause(s) {
-    if (s.mode === "play") s.mode = "paused"
-    else if (s.mode === "paused") s.mode = "play"
+    if (s.mode !== "play" && s.mode !== "paused") return
+    s.mode = s.mode === "play" ? "paused" : "play"
+    s.events.push(s.mode === "play" ? "resume" : "pause")
     s.firing = s.trigger = false
 }
 
@@ -112,6 +114,7 @@ function action(s) {
         togglePause(s)
     } else if (s.mode === "ready") {
         s.mode = "play"
+        s.events.push("start")
     } else if (s.overTime >= OVER_GUARD) {
         newGame(s)
     }
@@ -123,6 +126,7 @@ function damage(s, amount) {
     s.signal = Math.max(0, s.signal - amount)
     if (s.signal === 0) {
         s.mode = "over"
+        s.events.push("over")
         s.overTime = 0
         s.firing = s.trigger = false
     }
@@ -131,6 +135,7 @@ function damage(s, amount) {
 function hitCart(s) {
     if (s.safe > 0) return
     s.safe = SAFE_TIME
+    s.events.push("crash")
     damage(s, HIT_COST)
 }
 
@@ -156,8 +161,10 @@ function moveFoe(s, foe, dt) {
         foe.spark -= dt * pace(s)
         if (foe.spark <= 0 && foe.y > 0.05 && foe.y < 0.6) {
             foe.spark = 1.7
-            if (s.sparks.length < MAX_SPARKS)
+            if (s.sparks.length < MAX_SPARKS) {
                 s.sparks.push({ x: foe.x, y: foe.y + half })
+                s.events.push("spark")
+            }
         }
     }
 }
@@ -169,6 +176,7 @@ function step(s, dt) {
     if ((s.firing || s.trigger) && s.reload === 0 && s.shots.length < MAX_SHOTS) {
         s.shots.push({ x: s.paddle.pos, y: CART_Y - CART_H / 2 - SHOT_H / 2 })
         s.reload = RELOAD
+        s.events.push("shot")
         s.trigger = false
     }
 
@@ -182,6 +190,7 @@ function step(s, dt) {
         }
     } else if (s.foes.length === 0) {
         s.score += 100
+        s.events.push("cleared")
         s.signal = Math.min(100, s.signal + WAVE_BONUS)
         startWave(s, s.wave + 1)
     }
@@ -213,10 +222,12 @@ function step(s, dt) {
                 s.shots.splice(j, 1)
                 foe.health--
                 foe.flash = 0.08
+                if (foe.health > 0) s.events.push("dent")
             }
         }
         if (foe.health <= 0) {
             s.score += kind.score
+            s.events.push(foe.kind === "dropout" ? "burst" : "pop")
             s.foes.splice(i, 1)
         } else if (Math.abs(foe.y - CART_Y) < half + CART_H / 2
                 && Math.abs(foe.x - s.paddle.pos) < half + CART_HALF) {
@@ -224,6 +235,7 @@ function step(s, dt) {
             hitCart(s)
         } else if (foe.y > 1 + half) {
             s.foes.splice(i, 1)
+            s.events.push("leak")
             damage(s, LEAK_COST)
         }
         if (s.mode !== "play") return

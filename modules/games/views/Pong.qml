@@ -15,6 +15,7 @@ GameBase {
 
     function sync() {
         mode = game.mode
+        playEvents(game)
         playerScore = game.playerScore
         cpuScore = game.cpuScore
         playerPaddle.y = (game.paddle.pos - Engine.PADDLE_HALF) * field.height

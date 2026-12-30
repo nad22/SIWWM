@@ -33,6 +33,7 @@ GameBase {
             saveBest("tape_breaker", best)
         }
         mode = game.mode
+        playEvents(game)
         score = game.score
         lives = game.lives
         level = game.level
@@ -99,23 +100,7 @@ GameBase {
         font.family: root.globalFont
         font.pixelSize: root.sh * 0.0416667
     }
-    // One small cassette per life
-    Row {
-        anchors.right: parent.right
-        anchors.rightMargin: field.width * 0.02
-        y: field.height * 0.03
-        spacing: field.height * 0.015
-        Repeater {
-            model: breakerRoot.lives
-            Rectangle {
-                width: field.height * 0.05
-                height: field.height * 0.032
-                color: root.secondaryColor
-                Rectangle { x: parent.width * 0.2; y: parent.height * 0.35; width: parent.width * 0.2; height: width; color: root.surfaceColor }
-                Rectangle { x: parent.width * 0.6; y: parent.height * 0.35; width: parent.width * 0.2; height: width; color: root.surfaceColor }
-            }
-        }
-    }
+    LifeRow { count: breakerRoot.lives }
 
     Repeater {
         model: Engine.COLS * Engine.ROWS

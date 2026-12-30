@@ -35,7 +35,7 @@ Read [ARCHITECTURE.md](../ARCHITECTURE.md) for module anatomy and navigation con
 - OLED status rendering
 - Servo PWM sequences
 - Servo safety limits
-- I2S sound effects
+- I2S sound effects, and synthesized game sounds (`src/audio/RetroSound`, notes in `modules/games/views/Sounds.js`)
 - ESP32 Bluetooth RFCOMM input
 - Hardware action and release signals
 

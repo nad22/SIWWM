@@ -319,6 +319,8 @@ int main(int argc, char *argv[]) {
 
     // The remote's encoder seeks during playback, drives a view that captured it (games),
     // and scrolls lists everywhere else.
+    QObject::connect(&mpvController, &MpvController::playbackStarting,
+                     &vcrHardware, &VcrHardwareController::suspendGameSound);
     vcrHardware.setPlaybackQuery([&mpvController] { return mpvController.playbackActive(); });
     QObject::connect(&vcrHardware, &VcrHardwareController::encoderScrolled,
                      &inputManager, &InputManager::scroll);

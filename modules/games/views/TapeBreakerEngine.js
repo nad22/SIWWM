@@ -97,7 +97,8 @@ var LEVELS = [
 function create(aspect, sensitivity, random) {
     var s = {
         aspect: aspect, random: random || Math.random, mode: "ready",
-        paddle: Glide.create(PADDLE_HALF, aspect - PADDLE_HALF, sensitivity)
+        paddle: Glide.create(PADDLE_HALF, aspect - PADDLE_HALF, sensitivity),
+        events: []           // sounds to play, see Sounds.js
     }
     newGame(s)
     return s
@@ -160,8 +161,9 @@ function movePlayer(s, steps, fine) {
 }
 
 function togglePause(s) {
-    if (s.mode === "play") s.mode = "paused"
-    else if (s.mode === "paused") s.mode = "play"
+    if (s.mode !== "play" && s.mode !== "paused") return
+    s.mode = s.mode === "play" ? "paused" : "play"
+    s.events.push(s.mode === "play" ? "resume" : "pause")
 }
 
 // Launch, pause, resume, or start a new game.
@@ -171,6 +173,7 @@ function action(s) {
     } else if (s.mode === "ready") {
         aim(s.balls[0], (s.random() - 0.5) * 0.8)
         s.mode = "play"
+        s.events.push("start")
     } else {
         togglePause(s)
     }
@@ -195,6 +198,7 @@ function pickPowerup(s) {
 
 function applyPowerup(s, key) {
     s.score += 50
+    s.events.push("power")
     s.message = POWERUPS[key].name
     s.messageTime = 1.5
     if (key in s.effects) {
@@ -238,12 +242,18 @@ function hitBlock(s, i) {
     s.blocks[i] -= hits
     s.score += 10 * hits
     s.blocksChanged = true
-    if (s.blocks[i] > 0) return
+    if (s.blocks[i] > 0) {
+        s.events.push("crack")
+        return
+    }
+    // Higher rows sound higher.
+    var row = Math.floor(i / COLS)
+    s.events.push(row < 3 ? "block3" : row < 5 ? "block2" : "block1")
     s.blocksLeft--
     if (s.drops.length < MAX_DROPS && s.random() < DROP_CHANCE) {
         s.drops.push({
             key: pickPowerup(s), x: (i % COLS + 0.5) * s.aspect / COLS,
-            y: BLOCKS_Y + (Math.floor(i / COLS) + 0.5) * BLOCK_H
+            y: BLOCKS_Y + (row + 0.5) * BLOCK_H
         })
     }
 }
@@ -266,6 +276,7 @@ function moveBall(s, ball, length) {
     if (!moveAxis(s, ball, 0, ball.dy * length)) ball.dy = -ball.dy
 
     var half = BALL / 2
+    if (ball.x < half || ball.x > s.aspect - half || ball.y < half) s.events.push("wall")
     if (ball.x < half) { ball.x = half; ball.dx = Math.abs(ball.dx) }
     else if (ball.x > s.aspect - half) { ball.x = s.aspect - half; ball.dx = -Math.abs(ball.dx) }
     if (ball.y < half) { ball.y = half; ball.dy = Math.abs(ball.dy) }
@@ -276,10 +287,12 @@ function moveBall(s, ball, length) {
             ball.y = PADDLE_Y - (PADDLE_H + BALL) / 2
             aim(ball, (ball.x - s.paddle.pos) / reach * MAX_ANGLE)
             s.hits++
+            s.events.push("paddle")
         } else if (s.floor && ball.y + half >= FLOOR_Y) {
             ball.y = FLOOR_Y - half
             ball.dy = -Math.abs(ball.dy)
             s.floor = false
+            s.events.push("saved")
         }
     }
     return ball.y < 1 + half
@@ -320,6 +333,7 @@ function advance(s, dt) {
             if (s.blocksLeft === 0) {
                 s.score += 100
                 s.level++
+                s.events.push("cleared")
                 loadLevel(s)
                 return
             }
@@ -330,5 +344,6 @@ function advance(s, dt) {
         prepareServe(s)
         if (s.lives <= 0)
             s.mode = "over"
+        s.events.push(s.mode === "over" ? "over" : "lost")
     }
 }

@@ -118,6 +118,7 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
                                  const QStringList &extraUrls,
                                  const QStringList &titles) {
     m_playbackActive = true;
+    emit playbackStarting();
     m_tvMode = oscMode == QStringLiteral("tv");
     m_dvdMenuMode = url.startsWith(QStringLiteral("dvd://"), Qt::CaseInsensitive);
     m_tvRandomStartApplied = false;

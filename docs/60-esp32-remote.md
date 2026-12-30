@@ -146,7 +146,7 @@ The +10 and -10 buttons always seek 10 seconds, or scroll three rows in a list. 
 - **FF / RW, short press:** spool until Play is pressed. Each further press goes to the next speed.
 - **FF / RW, held for half a second or longer:** spool only while the button is held, then play.
 - **Up / Down / Left / Right, held:** repeat in lists, glide in games.
-- **OK, held:** keeps firing in Static Storm.
+- **OK, held:** keeps firing in Static Storm and Tape Drift.
 
 FF and RW on the front panel work the same way.
 
@@ -157,8 +157,9 @@ FF and RW on the front panel work the same way.
 | Pong | serve, pause | move the paddle |
 | Tape Breaker | start the ball, pause | pause |
 | Static Storm | start, fire | pause |
+| Tape Drift | start, fire | Up: thrust (hold), Down: pause |
 
-Left / Right steer in Tape Breaker and Static Storm. Back quits to the main menu.
+Left / Right steer in all games but Pong. Back quits to the main menu.
 
 **Tape Breaker:** clear all blocks. A block takes one to three hits, shown by its color. Some drop a power-up to catch with the paddle:
 
@@ -172,6 +173,12 @@ Left / Right steer in Tape Breaker and Static Storm. Back quits to the main menu
 | EXT | extra tape (life) |
 
 **Static Storm:** shoot the interference before it reaches the bottom. A hit costs 25 % of the signal, interference that gets through costs 10 %, and a cleared wave restores 15 %. The game ends without a signal.
+
+**Tape Drift:** turn the ship and break up the drifting cassettes. A cassette breaks into two reels, a reel into two screws. One turn of the encoder is one turn of the ship. From wave 2 on, magnets cross the field and pull in the ship and its shots; three hits destroy one. Every 5000 points give an extra life.
+
+### Sound
+
+Game sounds play on the internal speaker (`sounds.device` in `config/vcr-hardware.json`). Set the volume with Left / Right on **Sound Volume** at the end of the games list, or in **Settings > Games**. It is independent of the VCR sound volume. The speaker accepts one source at a time, so tape sounds and videos interrupt game sounds.
 
 ## SIWWM Configuration Menu
 

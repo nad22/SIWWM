@@ -79,6 +79,7 @@ GameBase {
             saveBest("static_storm", best)
         }
         mode = game.mode
+        playEvents(game)
         score = game.score
         signalLevel = game.signal
         wave = game.wave

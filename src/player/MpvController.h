@@ -114,6 +114,8 @@ signals:
     void audioCycleRequested();
     void tapeLoadedChanged(const QString &url, const QString &name);
     void shuttleChanged(int direction);
+    // Emitted before mpv starts, so others can free the sound card.
+    void playbackStarting();
     void pausedChanged(bool paused);
 
 private slots:

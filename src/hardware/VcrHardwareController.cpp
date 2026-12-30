@@ -1,4 +1,5 @@
 #include "VcrHardwareController.h"
+#include "../audio/RetroSound.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -1275,6 +1276,30 @@ void VcrHardwareController::toggleDisplayClock() {
     renderDisplay();
 }
 
+void VcrHardwareController::openGameSound(QObject *owner) {
+    if (!owner)
+        return;
+    if (!m_gameSound)
+        m_gameSound = new RetroSound(this);
+    m_gameSoundOwner = owner;
+    connect(owner, &QObject::destroyed, this, [this] {
+        if (!m_gameSoundOwner)
+            m_gameSound->close();
+    });
+    m_gameSound->open(m_soundsDevice);
+}
+
+void VcrHardwareController::playGameSound(const QVariantList &notes, double volume) {
+    if (m_gameSoundOwner && !(m_playbackQuery && m_playbackQuery()))
+        m_gameSound->play(notes, volume);
+}
+
+// Returns once the speaker is free; the next game sound takes it again.
+void VcrHardwareController::suspendGameSound() {
+    if (m_gameSound)
+        m_gameSound->suspend();
+}
+
 void VcrHardwareController::playEffect(const QString &event) {
     if (!m_soundsEnabled || m_soundsVolume <= 0)
         return;
@@ -1320,6 +1345,7 @@ void VcrHardwareController::playEffect(const QString &event) {
         }
     }
 
+    suspendGameSound();
     if (m_soundProcess) {
         m_soundProcess->terminate();
         m_soundProcess->deleteLater();

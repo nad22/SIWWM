@@ -1,5 +1,6 @@
 import QtQuick
 import Components
+import "Sounds.js" as Sounds
 
 FocusScope {
     id: itemsRoot
@@ -14,12 +15,29 @@ FocusScope {
     readonly property var games: [
         { name: "Pong", view: "Pong.qml" },
         { name: "Tape Breaker", view: "TapeBreaker.qml" },
-        { name: "Static Storm", view: "StaticStorm.qml" }
+        { name: "Static Storm", view: "StaticStorm.qml" },
+        { name: "Tape Drift", view: "TapeDrift.qml" }
     ]
+
+    // Last row of the list; the same setting as in Settings > Games.
+    readonly property var volumes: ["OFF", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"]
+    property string volume: "70%"
+
+    function changeVolume(direction) {
+        var index = Math.max(0, Math.min(volumes.length - 1, volumes.indexOf(volume) + direction))
+        volume = volumes[index]
+        appCore.save_setting(moduleRoot.moduleId, "sound_volume", volume)
+        vcrHardware.playGameSound(Sounds.SOUNDS.volume, index / 10)
+    }
 
     focus: true
 
-    Component.onCompleted: gameList.currentIndex = navListState.currentIndex || 0
+    Component.onCompleted: {
+        gameList.currentIndex = navListState.currentIndex || 0
+        var saved = appCore.get_setting(moduleRoot.moduleId, "sound_volume")
+        if (volumes.indexOf(saved) >= 0) volume = saved
+        vcrHardware.openGameSound(itemsRoot)     // for the test tone
+    }
 
     AppBar {
         iconSource: moduleRoot.moduleIcon
@@ -32,7 +50,7 @@ FocusScope {
 
     ListView {
         id: gameList
-        model: itemsRoot.games
+        model: itemsRoot.games.concat([{ name: "Sound Volume", view: "" }])
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.topMargin: root.sh * 0.25
@@ -65,12 +83,26 @@ FocusScope {
                 bottomPadding: root.sh * 0.00625
                 font.pixelSize: root.sh * 0.05
             }
+
+            Text {
+                visible: modelData.view === ""
+                text: "\u25C4 " + itemsRoot.volume + " \u25BA"
+                color: root.tertiaryColor
+                font.family: root.globalFont
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                font.pixelSize: root.sh * 0.05
+            }
         }
 
         Keys.onUpPressed: currentIndex = currentIndex > 0 ? currentIndex - 1 : count - 1
         Keys.onDownPressed: currentIndex = currentIndex < count - 1 ? currentIndex + 1 : 0
-        Keys.onReturnPressed: itemsRoot.navigateTo(itemsRoot.games[currentIndex].view, {},
-                                                   { currentIndex: currentIndex })
+        Keys.onLeftPressed: if (currentIndex === itemsRoot.games.length) itemsRoot.changeVolume(-1)
+        Keys.onRightPressed: if (currentIndex === itemsRoot.games.length) itemsRoot.changeVolume(1)
+        Keys.onReturnPressed: {
+            if (currentIndex < itemsRoot.games.length)
+                itemsRoot.navigateTo(itemsRoot.games[currentIndex].view, {}, { currentIndex: currentIndex })
+        }
 
         Keys.onPressed: function(event) {
             if (event.key === Qt.Key_Escape || event.key === Qt.Key_Backspace || event.key === Qt.Key_Back) {
@@ -81,7 +113,8 @@ FocusScope {
     }
 
     Text {
-        text: root.hints.back + ":BACK " + root.hints.navigate + ":NAVIGATE " + root.hints.select + ":SELECT"
+        text: root.hints.back + ":BACK " + root.hints.navigate + ":NAVIGATE "
+            + (gameList.currentIndex === itemsRoot.games.length ? root.hints.change + ":CHANGE" : root.hints.select + ":SELECT")
         color: root.tertiaryColor
         font.family: root.globalFont
         anchors.bottom: parent.bottom

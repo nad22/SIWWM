@@ -1,4 +1,5 @@
 import QtQuick
+import "Sounds.js" as Sounds
 
 // Frame shared by all games: input, screen saver, frame clock, field and message box.
 // A game puts its graphics inside, keeps `mode` up to date and reacts to the signals.
@@ -17,6 +18,8 @@ FocusScope {
     property var navParams: ({})
     property string mode: "ready"        // "ready", "play", "paused", "over"
     property bool horizontal: true       // steer with left/right instead of up/down
+    property bool upThrusts: false       // hold up for thrust instead of pausing
+    property bool upHeld: false
     property string heading: ""
     property string detail: ""
     property string actionHint: ""
@@ -26,6 +29,11 @@ FocusScope {
     readonly property real sensitivity: {
         var percent = parseFloat(appCore.get_setting(moduleRoot.moduleId, "paddle_sensitivity"))
         return percent > 0 ? percent / 100 : 1
+    }
+
+    readonly property real volume: {
+        var value = appCore.get_setting(moduleRoot.moduleId, "sound_volume")
+        return value === "OFF" ? 0 : (parseFloat(value) || 70) / 100
     }
 
     // A held direction button glides across the field in about a second.
@@ -41,6 +49,16 @@ FocusScope {
         appCore.save_setting(moduleRoot.moduleId, "highscores." + name, score)
     }
 
+    // Plays and clears what the engine reported since the last frame, each sound once.
+    function playEvents(game) {
+        if (game.events.length === 0) return
+        var events = game.events
+        game.events = []
+        for (var i = 0; i < events.length && volume > 0; i++)
+            if (events.indexOf(events[i]) === i)
+                vcrHardware.playGameSound(Sounds.SOUNDS[events[i]], volume)
+    }
+
     // Captured encoder input is not a key event, so report the activity here.
     function encoderInput(steps, fine) {
         idleTracker.resetActivity()
@@ -51,7 +69,10 @@ FocusScope {
     }
 
     // Released automatically when this view is destroyed.
-    Component.onCompleted: vcrHardware.captureEncoder(gameRoot)
+    Component.onCompleted: {
+        vcrHardware.captureEncoder(gameRoot)
+        if (volume > 0) vcrHardware.openGameSound(gameRoot)
+    }
 
     Connections {
         target: vcrHardware
@@ -67,6 +88,7 @@ FocusScope {
         function onScreenSaverActiveChanged() {
             if (!root.screenSaverActive) return
             gameRoot.heldDirection = 0
+            gameRoot.upHeld = false
             gameRoot.actionReleased()
             if (gameRoot.mode === "play") gameRoot.pauseToggled()
         }
@@ -94,6 +116,8 @@ FocusScope {
             }
         } else if (isAction(event.key)) {
             if (!event.isAutoRepeat) action()
+        } else if (event.key === Qt.Key_Up && upThrusts) {
+            upHeld = true
         } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
             if (!event.isAutoRepeat) pauseToggled()
         } else {
@@ -105,6 +129,8 @@ FocusScope {
         if (event.isAutoRepeat) return
         if (directionOf(event.key) !== 0 && directionOf(event.key) === heldDirection)
             heldDirection = 0
+        else if (event.key === Qt.Key_Up)
+            upHeld = false
         else if (isAction(event.key))
             actionReleased()
     }

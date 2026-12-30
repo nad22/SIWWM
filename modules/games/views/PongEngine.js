@@ -28,7 +28,8 @@ function create(aspect, sensitivity, random) {
         aspect: aspect, random: random || Math.random, mode: "ready",
         paddle: Glide.create(MIN_Y, MAX_Y, sensitivity), cpu: 0.5, cpuError: 0,
         ballX: aspect / 2, ballY: 0.5, vx: 0, vy: 0, hits: 0,
-        playerScore: 0, cpuScore: 0, serveDir: 1
+        playerScore: 0, cpuScore: 0, serveDir: 1,
+        events: []           // sounds to play, see Sounds.js
     }
 }
 
@@ -41,8 +42,10 @@ function movePlayer(s, steps, fine) {
 function action(s) {
     if (s.mode === "play") {
         s.mode = "paused"
+        s.events.push("pause")
     } else if (s.mode === "paused") {
         s.mode = "play"
+        s.events.push("resume")
     } else {
         if (s.mode === "over") {
             s.playerScore = s.cpuScore = 0
@@ -55,6 +58,7 @@ function action(s) {
         s.vy = (s.random() - 0.5) * 0.7
         s.cpuError = 0       // the computer never misses a serve
         s.mode = "play"
+        s.events.push("paddle")
     }
 }
 
@@ -67,6 +71,7 @@ function point(s, playerWon) {
     s.ballX = s.aspect / 2
     s.ballY = 0.5
     s.mode = Math.max(s.playerScore, s.cpuScore) >= WIN_SCORE ? "over" : "ready"
+    s.events.push(s.mode === "over" ? (playerWon ? "won" : "over") : playerWon ? "scored" : "missed")
 }
 
 // Bounce off a paddle whose face is at faceX if the ball crossed it this step.
@@ -79,6 +84,7 @@ function hitPaddle(s, oldX, oldY, faceX, paddleY, dir) {
     if (Math.abs(y - paddleY) > reach)
         return false
     s.hits++
+    s.events.push("paddle")
     var speed = Math.min(BALL_SPEED_MAX, BALL_SPEED * Math.pow(BALL_SPEEDUP, s.hits))
     var angle = (y - paddleY) / reach * MAX_ANGLE
     s.ballX = faceX
@@ -103,6 +109,7 @@ function advance(s, dt) {
     s.ballY += s.vy * dt
 
     var top = BALL / 2, bottom = 1 - BALL / 2
+    if (s.ballY < top || s.ballY > bottom) s.events.push("wall")
     if (s.ballY < top) { s.ballY = 2 * top - s.ballY; s.vy = Math.abs(s.vy) }
     else if (s.ballY > bottom) { s.ballY = 2 * bottom - s.ballY; s.vy = -Math.abs(s.vy) }
 

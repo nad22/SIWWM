@@ -13,6 +13,7 @@
 
 class QProcess;
 class QSocketNotifier;
+class RetroSound;
 
 class VcrHardwareController : public QObject {
     Q_OBJECT
@@ -91,6 +92,11 @@ public:
     // A view that handles the encoder itself (e.g. a game) captures it: turning then arrives
     // as encoderMoved instead of scrolling. Capture ends when the owner is destroyed.
     Q_INVOKABLE void captureEncoder(QObject *owner) { m_encoderOwner = owner; }
+    // Game sounds on the internal speaker, see RetroSound. The speaker is reserved until the
+    // owner is destroyed; tape sounds interrupt it. volume is 0 to 1.
+    Q_INVOKABLE void openGameSound(QObject *owner);
+    Q_INVOKABLE void playGameSound(const QVariantList &notes, double volume);
+    void suspendGameSound();
     bool encoderCaptured() const { return !m_encoderOwner.isNull(); }
     // Tells whether a video is running, which decides what the encoder does.
     void setPlaybackQuery(std::function<bool()> query) { m_playbackQuery = std::move(query); }
@@ -179,6 +185,8 @@ private:
     int m_ejectSoundDelayMs = 0;
     QString m_soundsDevice = "plughw:CARD=sndrpihifiberry,DEV=0";
     QProcess *m_soundProcess = nullptr;
+    RetroSound *m_gameSound = nullptr;
+    QPointer<QObject> m_gameSoundOwner;
 
     QTimer m_pollTimer;
     QTimer m_remoteTimer;
