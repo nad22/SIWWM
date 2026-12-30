@@ -29,6 +29,7 @@
 
 #ifdef Q_OS_LINUX
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <linux/i2c-dev.h>
@@ -271,7 +272,7 @@ void VcrHardwareController::loadConfig() {
             m_buttonsConfig = root.value("buttons").toObject().toVariantMap();
             QVariantMap buttonPins = m_buttonsConfig.value("pins").toMap();
             const QVariantMap navigationPins = {
-                {"reserve1", 10}, {"reserve2", 7}, {"reserve3", 8}
+                {"reserve1", 10}, {"reserve2", 7}, {"reserve3", 8}, {"time_toggle", 20}
             };
             for (auto it = navigationPins.cbegin(); it != navigationPins.cend(); ++it) {
                 if (!buttonPins.contains(it.key()))
@@ -313,7 +314,7 @@ void VcrHardwareController::loadConfig() {
             {"play_pause", 27}, {"stop", 17}, {"ff", 23}, {"rw", 22},
             {"next", 25}, {"prev", 24}, {"go_start", 26}, {"eject", 5},
             {"load", 6}, {"load_endstop", 0}, {"reset", 16},
-            {"reserve1", 10}, {"reserve2", 7}, {"reserve3", 8}
+            {"reserve1", 10}, {"reserve2", 7}, {"reserve3", 8}, {"time_toggle", 20}
         }}
     };
     m_displayConfig = {{"enabled", true}, {"bus", 1}, {"address", "0x3C"}};
@@ -333,8 +334,34 @@ bool VcrHardwareController::readSysfsValue(const QString &path, QString &value) 
     return true;
 }
 
+// Maps the GPIO registers of a Pi 4 or older. The buttons are polled ten times a second, also
+// during playback: reading a register costs nothing, while gpioget is a new process per button.
+void VcrHardwareController::openGpioRegisters() {
+#ifdef Q_OS_LINUX
+    if (m_gpioRegisters)
+        return;
+    QFile model("/proc/device-tree/model");
+    if (model.open(QIODevice::ReadOnly) && model.readAll().startsWith("Raspberry Pi 5"))
+        return;   // different GPIO controller
+    const int fd = ::open("/dev/gpiomem", O_RDONLY | O_SYNC | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    void *map = ::mmap(nullptr, 4096, PROT_READ, MAP_SHARED, fd, 0);
+    ::close(fd);
+    if (map == MAP_FAILED)
+        return;
+    m_gpioRegisters = static_cast<const volatile quint32 *>(map);
+    qInfo("[vcr.gpio] reading buttons from the GPIO registers");
+#endif
+}
+
 bool VcrHardwareController::readGpiodValue(int bcmPin, QString &value) const {
 #ifdef Q_OS_LINUX
+    if (m_gpioRegisters && bcmPin >= 0 && bcmPin < 32) {
+        constexpr int kLevelRegister = 0x34 / 4;   // GPLEV0
+        value = (m_gpioRegisters[kLevelRegister] >> bcmPin) & 1 ? QStringLiteral("1") : QStringLiteral("0");
+        return true;
+    }
     const int resolvedPin = resolveGpioPin(bcmPin);
     const QStringList sysfsCandidates = {
         QString("/sys/class/gpio/gpio%1/value").arg(resolvedPin),
@@ -564,17 +591,19 @@ void VcrHardwareController::initButtons() {
 
     const QStringList names = {"play_pause", "stop", "ff", "rw", "next", "prev",
                                "go_start", "eject", "load", "load_endstop", "reset",
-                               "reserve1", "reserve2", "reserve3"};
+                               "reserve1", "reserve2", "reserve3", "time_toggle"};
     const QHash<QString, QString> events = {
         {"play_pause", "PLAY_PAUSE"}, {"stop", "STOP"}, {"ff", "FF"}, {"rw", "RW"},
         {"next", "NEXT"}, {"prev", "PREV"}, {"go_start", "GO_START"},
         {"eject", "EJECT"}, {"load", "LOAD"}, {"load_endstop", "LOAD_STOP"},
         {"reset", "RESET"},
-        {"reserve1", "UP"}, {"reserve2", "DOWN"}, {"reserve3", "BACK"}
+        {"reserve1", "UP"}, {"reserve2", "DOWN"}, {"reserve3", "BACK"},
+        {"time_toggle", "TIME_TOGGLE"}
     };
 
+    openGpioRegisters();
     m_gpioChipName = findGpioChip();
-    if (m_gpioChipName.isEmpty()) {
+    if (m_gpioChipName.isEmpty() && !m_gpioRegisters) {
         qWarning("[vcr.gpio] gpioget unavailable or no usable gpiochip; physical buttons disabled");
         m_buttonsAvailable = false;
         return;
@@ -586,17 +615,20 @@ void VcrHardwareController::initButtons() {
         if (pin < 0)
             continue;
 
-        if (pin == 18 || pin == 19 || pin == 20 || pin == 21) {
+        // GPIO20 is the I2S capture input. The DAC only plays, so a button may use it.
+        if (pin == 18 || pin == 19 || pin == 21) {
             qInfo("[vcr.gpio] skipping BCM%d for button=%s because it is reserved for I2S audio",
                   pin, qPrintable(name));
             continue;
         }
 
         applyPullUp(pin);
-        const int resolvedPin = resolveGpioPin(pin);
-        exportGpio(resolvedPin);
-        writeSysfsValue(QString("/sys/class/gpio/gpio%1/direction").arg(resolvedPin), "in");
-        writeSysfsValue(QString("/sys/class/gpio/gpio%1/active_low").arg(resolvedPin), "0");
+        if (!m_gpioRegisters) {
+            const int resolvedPin = resolveGpioPin(pin);
+            exportGpio(resolvedPin);
+            writeSysfsValue(QString("/sys/class/gpio/gpio%1/direction").arg(resolvedPin), "in");
+            writeSysfsValue(QString("/sys/class/gpio/gpio%1/active_low").arg(resolvedPin), "0");
+        }
         ButtonMapping button;
         button.name = name;
         button.pin = pin;

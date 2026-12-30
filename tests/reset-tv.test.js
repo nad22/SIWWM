@@ -138,12 +138,14 @@ assert.ok(mainSource.indexOf('vcrHardware.setPlaybackState("PLAY", 0, 0') <
 
 const configSource = fs.readFileSync(path.join(__dirname, "..", "config", "vcr-hardware.json"), "utf8");
 const hardwareConfig = JSON.parse(configSource);
-assert.equal(hardwareConfig.buttons.pins.time_toggle, undefined,
-    "GPIO 20 must not be configured as time_toggle");
-assert.equal(Object.values(hardwareConfig.buttons.pins).includes(20), false,
-    "GPIO 20 must not be used by any hardware button");
+assert.equal(hardwareConfig.buttons.pins.time_toggle, 20,
+    "the clock/counter button is on GPIO 20");
+assert.match(hardwareSource, /\{"time_toggle", "TIME_TOGGLE"\}/,
+    "the clock/counter button must send TIME_TOGGLE");
+assert.ok(![18, 19, 21].some(pin => Object.values(hardwareConfig.buttons.pins).includes(pin)),
+    "I2S playback pins must not be used by any hardware button");
 assert.match(hardwareSource,
-    /pin == 18 \|\| pin == 19 \|\| pin == 20 \|\| pin == 21/,
+    /pin == 18 \|\| pin == 19 \|\| pin == 21/,
     "I2S GPIO pins must be protected from button claiming");
 
 const playerSource = fs.readFileSync(path.join(__dirname, "..", "src", "player", "MpvController.cpp"), "utf8");

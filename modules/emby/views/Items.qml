@@ -248,24 +248,12 @@ FocusScope {
                 currentIndex--
                 itemListRoot.syncLetterToItem()
             }
-            else {
-                currentIndex = count - 1
-                itemList.positionViewAtIndex(currentIndex, ListView.Contain)
-                letterList.currentIndex = letterIndex.length - 1
-                letterList.positionViewAtIndex(letterList.currentIndex, ListView.Contain)
-            }
         }
         Keys.onDownPressed: {
             if (count === 0) return
             if (currentIndex < count - 1) {
                 currentIndex++
                 itemListRoot.syncLetterToItem()
-            }
-            else {
-                currentIndex = 0
-                itemList.positionViewAtIndex(currentIndex, ListView.Contain)
-                letterList.currentIndex = 0
-                letterList.positionViewAtIndex(letterList.currentIndex, ListView.Contain)
             }
         }
         Keys.onReturnPressed: itemListRoot.selectItem()
@@ -356,10 +344,6 @@ FocusScope {
             if (currentIndex > 0) {
                 currentIndex--
             }
-            else {
-                currentIndex = count - 1
-                letterList.positionViewAtIndex(letterList.currentIndex, ListView.Beginning)
-            }
             itemList.currentIndex = letterIndex[currentIndex].firstIndex
             itemList.positionViewAtIndex(itemList.currentIndex, ListView.Beginning)
         }
@@ -367,10 +351,6 @@ FocusScope {
             if (count === 0) return
             if (currentIndex < count - 1) {
                 currentIndex++
-            }
-            else {
-                currentIndex = 0
-                letterList.positionViewAtIndex(letterList.currentIndex, ListView.Beginning)
             }
             itemList.currentIndex = letterIndex[currentIndex].firstIndex
             itemList.positionViewAtIndex(itemList.currentIndex, ListView.Beginning)

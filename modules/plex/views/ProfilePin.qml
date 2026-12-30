@@ -95,11 +95,10 @@ FocusScope {
         } else if (event.key === Qt.Key_Down) {
             setDigit(digits[cursor] - 1)
         } else if (event.key === Qt.Key_Left) {
-            // Wraps, per the app-wide list convention. BACKSPACE is reserved for
-            // leaving the view, so LEFT is how you go back to correct a digit.
-            cursor = cursor > 0 ? cursor - 1 : slotCount - 1
+            // BACKSPACE is reserved for leaving the view, so LEFT is how you go back to correct a digit.
+            cursor = Math.max(0, cursor - 1)
         } else if (event.key === Qt.Key_Right) {
-            cursor = cursor < slotCount - 1 ? cursor + 1 : 0
+            cursor = Math.min(slotCount - 1, cursor + 1)
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             submit()
         } else if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {

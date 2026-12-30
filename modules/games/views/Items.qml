@@ -95,8 +95,8 @@ FocusScope {
             }
         }
 
-        Keys.onUpPressed: currentIndex = currentIndex > 0 ? currentIndex - 1 : count - 1
-        Keys.onDownPressed: currentIndex = currentIndex < count - 1 ? currentIndex + 1 : 0
+        Keys.onUpPressed: currentIndex = Math.max(0, currentIndex - 1)
+        Keys.onDownPressed: currentIndex = Math.min(count - 1, currentIndex + 1)
         Keys.onLeftPressed: if (currentIndex === itemsRoot.games.length) itemsRoot.changeVolume(-1)
         Keys.onRightPressed: if (currentIndex === itemsRoot.games.length) itemsRoot.changeVolume(1)
         Keys.onReturnPressed: {

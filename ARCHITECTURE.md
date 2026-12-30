@@ -207,7 +207,7 @@ The `--vo`/`--hwdec` flags mpv launches with are auto-selected per device to try
 
 | Target | Boot driver | Video flags |
 |---|---|---|
-| Pi 4B | Fake KMS (`vc4-fkms-v3d`) | `--vo=drm --hwdec=v4l2m2m-copy` |
+| Pi 4B | Fake KMS (`vc4-fkms-v3d`) | `--vo=drm --hwdec=drm-copy,v4l2m2m-copy`, plus read-ahead (`--cache=yes --demuxer-readahead-secs=10`) and `--zimg-scaler=bicubic` |
 | Pi 3B / 3B+ | Fake KMS (`vc4-fkms-v3d`) | `--vo=gpu --gpu-context=drm --hwdec=v4l2m2m` |
 | Pi 5 | Full KMS (`vc4-kms-v3d`) | `--vo=drm --hwdec=auto-safe` |
 | Unknown headless Linux | — | `--vo=drm --hwdec=auto-safe` (a safe fallback for now - will research this more later) |
@@ -481,19 +481,16 @@ FocusScope {
             positionViewAtIndex(currentIndex, ListView.Contain)
         }
 
-        // Up/Down with wraparound. The positionViewAtIndex call is required:
-        // changing currentIndex alone does not scroll a clipped ListView, so
-        // without it a wrap moves the selection off-screen.
+        // Up/Down stop at the ends. The positionViewAtIndex call is required:
+        // changing currentIndex alone does not scroll a clipped ListView.
         Keys.onUpPressed: {
             if (count === 0) return
             if (currentIndex > 0) currentIndex--
-            else currentIndex = count - 1
             itemList.positionViewAtIndex(itemList.currentIndex, ListView.Contain)
         }
         Keys.onDownPressed: {
             if (count === 0) return
             if (currentIndex < count - 1) currentIndex++
-            else currentIndex = 0
             itemList.positionViewAtIndex(itemList.currentIndex, ListView.Contain)
         }
 
@@ -541,7 +538,7 @@ FocusScope {
 - Always declare `property var navParams: ({})` — the router passes params via `Loader.setSource`.
 - List views also declare `property var navListState: navParams.navListState || ({})` and restore position in `Component.onCompleted`.
 - `navigateTo` always takes 3 args: `(path, params, listState)` — pass `{ currentIndex: listView.currentIndex }` as listState when pushing to a detail view. Detail views with multiple focus rows (play button / list) also pass `focusRow` in listState and restore it in their data-loaded handler, so backing in lands on the row the user left.
-- Up/Down navigation wraps: past the last item returns to the first and vice versa, always followed by `positionViewAtIndex(..., ListView.Contain)` (see the handlers in Items.qml above). Views with an A–Z letter panel additionally keep `letterList.currentIndex` in sync on every move and wrap the panel itself — `modules/jellyfin/views/Items.qml` is the reference.
+- Up/Down navigation stops at the first and last item and never wraps (values changed with Left/Right do cycle). A move is always followed by `positionViewAtIndex(..., ListView.Contain)` (see the handlers in Items.qml above). Views with an A–Z letter panel additionally keep `letterList.currentIndex` in sync on every move — `modules/jellyfin/views/Items.qml` is the reference.
 - Leaf views only need `signal goBack()` — no `navigateTo`.
 - Use `root.sh` / `root.sw` for all margins and sizes — never hardcoded pixels. This keeps layouts responsive across CRT (240p/480i, watch overscan) and HDMI/LCD.
 - Access shared state via `moduleRoot.moduleName`, `moduleRoot.moduleIcon`.
@@ -573,7 +570,7 @@ Full-screen keyboard-driven chooser: a prompt, the thing being acted on, and a s
 | `subtitleText` | `string` | What is being acted on — the show or season name (hidden when empty) |
 | `choices` | `var` | List of `{ label, action }` maps |
 
-Call `open()` to show it. It emits `activated(action)` when the user picks one and `closed()` once it hides (bind `onClosed: <host>.forceActiveFocus()`); Up/Down wrap, Esc/Back cancels. As with NfcCardWriter, **behaviour keys off `action`, never the label text** — labels are free to change with state (`"Resume Next Episode"` vs `"Play Next Episode"`) without touching the handler.
+Call `open()` to show it. It emits `activated(action)` when the user picks one and `closed()` once it hides (bind `onClosed: <host>.forceActiveFocus()`); Up/Down stop at the ends, Esc/Back cancels. As with NfcCardWriter, **behaviour keys off `action`, never the label text** — labels are free to change with state (`"Resume Next Episode"` vs `"Play Next Episode"`) without touching the handler.
 
 ### NfcCardWriter (`views/Components/NfcCardWriter.qml`)
 

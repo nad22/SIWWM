@@ -165,15 +165,11 @@ FocusScope {
         focus: !remapRoot.capturing
 
         Keys.onUpPressed: {
-            if (currentIndex > 0) currentIndex-- 
-            else {
-                currentIndex = rows.length-1
-            }
+            if (currentIndex > 0) currentIndex--
             rowList.positionViewAtIndex(currentIndex, ListView.Contain)
         }
         Keys.onDownPressed: {
             if (currentIndex < count - 1) currentIndex++
-            else currentIndex = 0
             rowList.positionViewAtIndex(currentIndex, ListView.Contain)
         }
         Keys.onLeftPressed: remapRoot.adjust(-1)

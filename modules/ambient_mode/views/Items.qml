@@ -70,7 +70,7 @@ FocusScope {
             focusRow = Math.min(2, focusRow + 1)
             event.accepted = true
         } else if (event.key === Qt.Key_Left) {
-            // Both rows wrap (app-wide list convention), which is what puts SHUFFLE
+            // Values cycle, unlike list positions, which is what puts SHUFFLE
             // one Left press away from each row's default position.
             if (focusRow === 0 && videoSlotCount > 1)
                 videoIndex = (videoIndex - 1 + videoSlotCount) % videoSlotCount

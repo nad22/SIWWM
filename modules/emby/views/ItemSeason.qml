@@ -68,17 +68,9 @@ FocusScope {
     }
 
     Keys.onUpPressed: {
-        if (focusRow === 0) {
-            if (episodes.length === 0) return   // nothing to move focus into
-            episodeList.currentIndex = episodes.length - 1
-            focusRow = 1
-        } else {
-            if (episodes.length === 0) return
-            if (focusRow === 1) {
-                if (episodeList.currentIndex > 0) episodeList.currentIndex--
-                else focusRow = 0
-            }
-        }
+        if (focusRow === 0) return
+        if (episodeList.currentIndex > 0) episodeList.currentIndex--
+        else focusRow = 0
         episodeList.positionViewAtIndex(episodeList.currentIndex, ListView.Contain)
     }
     Keys.onDownPressed: {
@@ -88,7 +80,6 @@ FocusScope {
         } else {
             if (episodes.length === 0) return
             if (episodeList.currentIndex < episodes.length - 1) episodeList.currentIndex++
-            else episodeList.currentIndex = focusRow = 0
         }
         episodeList.positionViewAtIndex(episodeList.currentIndex, ListView.Contain)
     }

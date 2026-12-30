@@ -42,10 +42,10 @@ FocusScope {
         if (choices.length === 0) return
 
         if (event.key === Qt.Key_Up) {
-            choiceIndex = (choiceIndex - 1 + choices.length) % choices.length
+            choiceIndex = Math.max(0, choiceIndex - 1)
             event.accepted = true
         } else if (event.key === Qt.Key_Down) {
-            choiceIndex = (choiceIndex + 1) % choices.length
+            choiceIndex = Math.min(choices.length - 1, choiceIndex + 1)
             event.accepted = true
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             var choice = choices[choiceIndex]

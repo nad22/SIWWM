@@ -28,6 +28,7 @@
 | Reserve1 | 10 | 19 |
 | Reserve2 | 7 | 26 |
 | Reserve3 | 8 | 24 |
+| Clock/Counter | 20 | 38 |
 
 Buttons are active-low and use internal pulls. The Eject debounce is 80 ms, the load endstop debounce is 30 ms, and other buttons use 50 ms.
 
@@ -43,7 +44,6 @@ GPIO0 is only suitable for the load endstop if no HAT EEPROM or alternate HAT fu
 | 13 | Servo2/PWM channel configuration | Yes |
 | 18 | I2S BCLK | Yes |
 | 19 | I2S LRCLK/LRC | Yes |
-| 20 | Reserved/protected I2S-adjacent GPIO | Yes |
 | 21 | I2S DIN | Yes |
 
 ## OLED

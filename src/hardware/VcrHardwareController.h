@@ -221,6 +221,8 @@ private:
     int m_displayPixelShiftStep = 0;
     bool m_displayDimmed = false;
     bool m_displayClockMode = true;
+    void openGpioRegisters();
+    const volatile quint32 *m_gpioRegisters = nullptr;
     bool m_tapeLoaded = false;
     bool m_playbackPaused = false;
     int m_shuttleDirection = 0;

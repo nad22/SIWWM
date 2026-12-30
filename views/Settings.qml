@@ -296,10 +296,7 @@ FocusScope {
         focus: true
 
         Keys.onUpPressed: {
-            if (currentIndex > 0) currentIndex-- 
-            else {
-                currentIndex = settingsItems.length-1
-            }
+            if (currentIndex > 0) currentIndex--
             while (settingsItems[currentIndex].type == "section") {
                 currentIndex--
             }
@@ -307,7 +304,6 @@ FocusScope {
         }
         Keys.onDownPressed: {
             if (currentIndex < count - 1) currentIndex++
-            else currentIndex = 0
             while (settingsItems[currentIndex].type == "section") {
                 currentIndex++
             }

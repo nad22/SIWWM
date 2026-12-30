@@ -85,8 +85,7 @@ FocusScope {
         var rows = activeRows()
         var i = rows.indexOf(focusRow)
         if (i === -1) { focusRow = 0; return }
-        var next = (i + dir + rows.length) % rows.length
-        focusRow = rows[next]
+        focusRow = rows[Math.max(0, Math.min(rows.length - 1, i + dir))]
     }
 
     // True from when PLAY is pressed until we navigate to the Player (or error

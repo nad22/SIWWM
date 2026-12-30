@@ -84,16 +84,9 @@ FocusScope {
     focus: true
 
     Keys.onUpPressed: {
-        if (focusRow === 0) {
-            seasonList.currentIndex = seasons.length-1
-            focusRow = 1
-        } else {
-            if (seasons.length === 0) return
-            if (focusRow === 1) {
-                if (seasonList.currentIndex > 0) seasonList.currentIndex--
-                else focusRow = 0
-            } 
-        }
+        if (focusRow === 0) return
+        if (seasonList.currentIndex > 0) seasonList.currentIndex--
+        else focusRow = 0
         seasonList.positionViewAtIndex(seasonList.currentIndex, ListView.Contain)
     }
     Keys.onDownPressed: {
@@ -103,7 +96,6 @@ FocusScope {
         } else {
             if (seasons.length === 0) return
             if (seasonList.currentIndex < seasons.length - 1) seasonList.currentIndex++
-            else seasonList.currentIndex = focusRow = 0
         }
         seasonList.positionViewAtIndex(seasonList.currentIndex, ListView.Contain)
     }

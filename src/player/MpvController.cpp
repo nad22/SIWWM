@@ -896,6 +896,15 @@ void MpvController::appendVideoArgs(QStringList &args) const {
         }
     }
 
+    if (m_headlessMode && m_videoProfile == VideoProfile::Pi4) {
+        // bicubic looks much like mpv's default lanczos and scales with 15-20 % less CPU.
+        // Reading ahead keeps a slow SD card, USB disk or network from delaying pictures.
+        // Do not add --vd-queue-enable: measured under load it dropped more frames, not fewer.
+        args << "--zimg-scaler=bicubic";
+        if (!m_dvdMenuMode)
+            args << "--cache=yes" << "--demuxer-readahead-secs=10";
+    }
+
     if (m_headlessMode) {
         if (m_tvMode) {
             args << "--vo=drm" << "--hwdec=no";

@@ -9,7 +9,7 @@ subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s={size
                 "-t", "240", "-c:v", "libx264", "-preset", "ultrafast", "-g", "125", "-c:a", "aac", clip], check=True)
 player = subprocess.Popen(["mpv", "--no-config", "--vo=null", "--ao=null", "--hwdec=auto-safe", "--start=60", "--video-sync=audio",
                            "--script-opts=vcr-deinterlace=auto", "--script=" + root + "/scripts/mpv-media-keys.lua",
-                           "--script=" + root + "/scripts/mpv-shuttle.lua", "--input-ipc-server=" + sock, clip],
+                           "--script=" + root + "/scripts/mpv-shuttle.lua", "--input-ipc-server=" + sock, *os.environ.get("MPV_ARGS", "").split(), clip],
                           stdout=open(tmp + "/log", "w"), stderr=subprocess.STDOUT)
 for _ in range(100):
     try:

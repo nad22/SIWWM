@@ -119,12 +119,12 @@ FocusScope {
             event.accepted = true
         }
         Keys.onUpPressed: {
-            currentIndex = currentIndex > 0 ? currentIndex - 1 : count - 1
+            currentIndex = Math.max(0, currentIndex - 1)
             positionViewAtIndex(currentIndex, ListView.Contain)
             event.accepted = true
         }
         Keys.onDownPressed: {
-            currentIndex = currentIndex < count - 1 ? currentIndex + 1 : 0
+            currentIndex = Math.min(count - 1, currentIndex + 1)
             positionViewAtIndex(currentIndex, ListView.Contain)
             event.accepted = true
         }

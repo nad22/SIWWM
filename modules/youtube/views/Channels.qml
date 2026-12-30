@@ -147,12 +147,6 @@ FocusScope {
                 }
                 letterList.positionViewAtIndex(letterList.currentIndex, ListView.Contain)
             }
-            else {
-                currentIndex = count - 1
-                itemList.positionViewAtIndex(currentIndex, ListView.Contain)
-                letterList.currentIndex = letterIndex.length - 1
-                letterList.positionViewAtIndex(letterList.currentIndex, ListView.Contain)
-            }
         }
         Keys.onDownPressed: {
             if (count === 0) return
@@ -162,12 +156,6 @@ FocusScope {
                 for (var i = 0; i < letterIndex.length; i++) {
                     if (letterIndex[i].letter === curLetter) { letterList.currentIndex = i; break }
                 }
-                letterList.positionViewAtIndex(letterList.currentIndex, ListView.Contain)
-            }
-            else {
-                currentIndex = 0
-                itemList.positionViewAtIndex(currentIndex, ListView.Contain)
-                letterList.currentIndex = 0
                 letterList.positionViewAtIndex(letterList.currentIndex, ListView.Contain)
             }
         }
@@ -265,10 +253,6 @@ FocusScope {
             if (currentIndex > 0) {
                 currentIndex--
             }
-            else {
-                currentIndex = count - 1
-                letterList.positionViewAtIndex(letterList.currentIndex, ListView.Beginning)
-            }
             itemList.currentIndex = letterIndex[currentIndex].firstIndex
             itemList.positionViewAtIndex(itemList.currentIndex, ListView.Beginning)
         }
@@ -276,10 +260,6 @@ FocusScope {
             if (count === 0) return
             if (currentIndex < count - 1) {
                 currentIndex++
-            }
-            else {
-                currentIndex = 0
-                letterList.positionViewAtIndex(letterList.currentIndex, ListView.Beginning)
             }
             itemList.currentIndex = letterIndex[currentIndex].firstIndex
             itemList.positionViewAtIndex(itemList.currentIndex, ListView.Beginning)

@@ -130,15 +130,6 @@ FocusScope {
             focusRow = hasExtras ? 1 : 0
         } else if (focusRow === 1) {
             focusRow = 0
-        } else {
-            if (seasons.length > 0) {
-                seasonList.currentIndex = seasons.length - 1
-                focusRow = 2
-            } else if (cardWriter.available) {
-                focusRow = 4
-            } else if (hasExtras) {
-                focusRow = 1
-            }
         }
         seasonList.positionViewAtIndex(seasonList.currentIndex, ListView.Contain)
     }
@@ -155,23 +146,15 @@ FocusScope {
             else if (seasons.length > 0) {
                 seasonList.currentIndex = 0
                 focusRow = 2
-            } else {
-                focusRow = 0
             }
         } else if (focusRow === 4) {
             if (seasons.length > 0) {
                 seasonList.currentIndex = 0
                 focusRow = 2
-            } else {
-                focusRow = 0
             }
         } else {
-            if (seasonList.currentIndex < seasons.length - 1) {
+            if (seasonList.currentIndex < seasons.length - 1)
                 seasonList.currentIndex++
-            } else {
-                seasonList.currentIndex = 0
-                focusRow = 0
-            }
         }
         seasonList.positionViewAtIndex(seasonList.currentIndex, ListView.Contain)
     }

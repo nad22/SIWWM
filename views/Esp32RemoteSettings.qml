@@ -15,7 +15,8 @@ FocusScope {
 
     readonly property var actionOptions: [
         "NONE", "PLAY_PAUSE", "STOP", "FF", "RW", "NEXT", "PREV", "GO_START",
-        "UP", "DOWN", "LEFT", "RIGHT", "SELECT", "BACK", "LOAD", "EJECT", "LOAD_STOP"
+        "UP", "DOWN", "LEFT", "RIGHT", "SELECT", "BACK", "LOAD", "EJECT", "LOAD_STOP",
+        "TIME_TOGGLE"
     ]
 
     readonly property var commands: [
@@ -146,12 +147,12 @@ FocusScope {
         clip: true
 
         Keys.onUpPressed: {
-            currentIndex = currentIndex > 0 ? currentIndex - 1 : count - 1
+            currentIndex = Math.max(0, currentIndex - 1)
             positionViewAtIndex(currentIndex, ListView.Contain)
             event.accepted = true
         }
         Keys.onDownPressed: {
-            currentIndex = currentIndex < count - 1 ? currentIndex + 1 : 0
+            currentIndex = Math.min(count - 1, currentIndex + 1)
             positionViewAtIndex(currentIndex, ListView.Contain)
             event.accepted = true
         }

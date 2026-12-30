@@ -15,7 +15,8 @@
       "reset": 16,
       "reserve1": 10,
       "reserve2": 7,
-      "reserve3": 8
+      "reserve3": 8,
+      "time_toggle": 20
     }
   },
   "display": {

@@ -48,8 +48,11 @@ The controller maps direct GPIO pins to action names:
 - `PLAY_PAUSE`, `STOP`, `FF`, `RW`, `NEXT`, `PREV`, `GO_START`
 - `EJECT`, `LOAD`, `LOAD_STOP`, `RESET`
 - Reserve inputs: `UP`, `DOWN`, `BACK`
+- `TIME_TOGGLE`: switches the OLED between clock and tape counter; ignored in TV mode, which always shows the clock
 
-GPIO4 and GPIO11 are excluded from ordinary button initialization. GPIO18/19/20/21 are protected from accidental I2S GPIO reuse.
+GPIO4 and GPIO11 are excluded from ordinary button initialization. GPIO18/19/21 are protected from accidental I2S GPIO reuse. GPIO20 is only the I2S capture input, which the DAC does not use, so it carries the clock/counter button.
+
+On a Pi 4 or older the levels are read from the GPIO registers (`/dev/gpiomem`). Elsewhere the controller falls back to sysfs and `gpioget`.
 
 ## Display Handoff
 

@@ -563,6 +563,9 @@ Environment=QT_QPA_EGLFS_KMS_ATOMIC=1
 Environment=QML2_IMPORT_PATH=/usr/lib/aarch64-linux-gnu/qt6/qml
 Environment=MP240_AUTOSTART=1
 ExecStartPre=+-/usr/bin/systemctl stop siwwm-terminal.service
+# Full CPU clock while the app runs: the default governor speeds up only after frames are late.
+ExecStartPre=+-/bin/sh -c 'for g in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do echo performance > \$\$g; done'
+ExecStopPost=+-/bin/sh -c 'for g in /sys/devices/system/cpu/cpufreq/policy*/scaling_governor; do echo ondemand > \$\$g; done'
 ExecStart=${LAUNCHER}
 Restart=on-failure
 RestartSec=5s

@@ -39,6 +39,7 @@ Wire each button between GPIO and ground. SIWWM applies pull-ups and active-low 
 | Reserve1 | 10 | 19 |
 | Reserve2 | 7 | 26 |
 | Reserve3 | 8 | 24 |
+| Clock/Counter | 20 | 38 |
 
 ## Power Latch Schematic
 
