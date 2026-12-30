@@ -184,7 +184,9 @@ private:
     int m_soundsVolume = 100;
     int m_ejectSoundDelayMs = 0;
     QString m_soundsDevice = "plughw:CARD=sndrpihifiberry,DEV=0";
+    void stopEffect();
     QProcess *m_soundProcess = nullptr;
+    QString m_soundEffect;       // running effect, empty when silent
     RetroSound *m_gameSound = nullptr;
     QPointer<QObject> m_gameSoundOwner;
 

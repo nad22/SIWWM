@@ -286,6 +286,17 @@ void VcrHardwareController::loadConfig() {
             QVariantMap encoder = m_remoteConfig.value("encoder").toMap();
             if (encoder.remove("direction_inverted") > 0)
                 m_remoteConfig["encoder"] = encoder;
+            // Saved configs may map Play to STOP: it is one key press away from PLAY_PAUSE in
+            // the menu. Repair it once; the marker keeps a later choice of the user.
+            if (!m_remoteConfig.value("play_checked").toBool()) {
+                QVariantMap buttons = m_remoteConfig.value("buttons").toMap();
+                if (buttons.value("PLAY").toString().trimmed().toUpper() == "STOP") {
+                    qInfo("[vcr.remote] mapping of PLAY corrected from STOP to PLAY_PAUSE");
+                    buttons["PLAY"] = "PLAY_PAUSE";
+                    m_remoteConfig["buttons"] = buttons;
+                }
+                m_remoteConfig["play_checked"] = true;
+            }
             m_soundsConfig = root.value("sounds").toObject().toVariantMap();
             m_soundsEnabled = m_soundsConfig.value("enabled", true).toBool();
             m_soundsVolume = qBound(0, m_soundsConfig.value("volume", 100).toInt(), 100);
@@ -1251,6 +1262,11 @@ void VcrHardwareController::clearTapeLoaded() {
 }
 
 void VcrHardwareController::setShuttleDirection(int direction) {
+    // The tape sound runs exactly as long as the tape spools.
+    if (direction != 0)
+        playEffect(direction > 0 ? "ff" : "rewind");
+    else if (m_soundEffect == "ff" || m_soundEffect == "rewind")
+        stopEffect();
     m_shuttleDirection = direction;
     renderDisplay();
 }
@@ -1274,6 +1290,19 @@ void VcrHardwareController::toggleDisplayClock() {
     m_displayClockMode = !m_displayClockMode;
     qInfo("[vcr.display] clock mode=%s", m_displayClockMode ? "on" : "off");
     renderDisplay();
+}
+
+// Returns once the speaker is free for the next sound.
+void VcrHardwareController::stopEffect() {
+    m_soundEffect.clear();
+    if (!m_soundProcess)
+        return;
+    QProcess *process = m_soundProcess;
+    m_soundProcess = nullptr;
+    process->disconnect(this);
+    process->kill();
+    process->waitForFinished(300);
+    process->deleteLater();
 }
 
 void VcrHardwareController::openGameSound(QObject *owner) {
@@ -1346,11 +1375,7 @@ void VcrHardwareController::playEffect(const QString &event) {
     }
 
     suspendGameSound();
-    if (m_soundProcess) {
-        m_soundProcess->terminate();
-        m_soundProcess->deleteLater();
-        m_soundProcess = nullptr;
-    }
+    stopEffect();
 
     const QString aplay = QStandardPaths::findExecutable("aplay");
     if (aplay.isEmpty()) {
@@ -1359,11 +1384,13 @@ void VcrHardwareController::playEffect(const QString &event) {
     }
 
     m_soundProcess = new QProcess(this);
-    connect(m_soundProcess, &QProcess::finished, this, [this]() {
-        if (m_soundProcess) {
-            m_soundProcess->deleteLater();
-            m_soundProcess = nullptr;
-        }
+    m_soundEffect = event.toLower();
+    connect(m_soundProcess, &QProcess::finished, this, [this](int exitCode) {
+        const QString finished = m_soundEffect;
+        stopEffect();
+        // Repeat while still spooling
+        if (exitCode == 0 && m_shuttleDirection != 0 && (finished == "ff" || finished == "rewind"))
+            playEffect(finished);
     });
     m_soundProcess->start(aplay, {"-q", "-D", m_soundsDevice, "-t", "wav", "-"});
     if (m_soundProcess->waitForStarted(500)) {

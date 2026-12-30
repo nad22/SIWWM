@@ -385,12 +385,8 @@ int main(int argc, char *argv[]) {
                                  inputManager.triggerActionReleased("SELECT");
                              }
                          } else if (event == "FF" || event == "FAST_FORWARD" || event == "FORWARD") {
-                             if (mpvController.duration() > 0)
-                                 vcrHardware.playEffect("ff");
                              mpvController.shuttle(1, skipSeconds("ff_seconds", 30.0), skipSeconds("spool_step", 5.0));
                          } else if (event == "RW" || event == "REWIND" || event == "FAST_REWIND") {
-                             if (mpvController.duration() > 0)
-                                 vcrHardware.playEffect("rewind");
                              mpvController.shuttle(-1, skipSeconds("rw_seconds", 30.0), skipSeconds("spool_step", 5.0));
                          } else if (event == "+10" || event == "10_PLUS" || event == "FORWARD_10" || event == "SEEK:+10") {
                              mpvController.sendKey("RIGHT");
