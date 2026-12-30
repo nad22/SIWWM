@@ -15,7 +15,9 @@ var MAX_Y = 1 - PADDLE_HALF
 // whole field at normal sensitivity. The paddle follows them as a critically damped spring:
 // moving at a fixed speed would stop and start again between two steps.
 var STEP = (MAX_Y - MIN_Y) / 12
-var PLAYER_STIFFNESS = 25    // higher reacts faster but shows the individual steps
+// Higher stiffness reacts faster but shows the individual updates more.
+var STIFFNESS_STEPS = 25     // buttons, keys and whole encoder steps
+var STIFFNESS_FINE = 80      // fine encoder reports: only hides radio jitter
 var CPU_SPEED = 0.62
 var CPU_ERROR = PADDLE_HALF * 1.35
 var BALL_SPEED = 0.8
@@ -31,13 +33,14 @@ function create(aspect, sensitivity, random) {
     return {
         aspect: aspect, random: random || Math.random, mode: "ready",
         sensitivity: sensitivity || 1,
-        player: 0.5, playerSpeed: 0, target: 0.5, cpu: 0.5, cpuError: 0,
+        player: 0.5, playerSpeed: 0, stiffness: STIFFNESS_STEPS, target: 0.5, cpu: 0.5, cpuError: 0,
         ballX: aspect / 2, ballY: 0.5, vx: 0, vy: 0, hits: 0,
         playerScore: 0, cpuScore: 0, serveDir: 1
     }
 }
 
-function movePlayer(s, steps) {
+function movePlayer(s, steps, fine) {
+    s.stiffness = fine ? STIFFNESS_FINE : STIFFNESS_STEPS
     if (s.mode !== "paused")
         s.target = clamp(s.target + steps * STEP * s.sensitivity, MIN_Y, MAX_Y)
 }
@@ -95,10 +98,10 @@ function hitPaddle(s, oldX, oldY, faceX, paddleY, dir) {
 
 // Exact solution of the spring for one time step, so it is stable at any frame rate.
 function glidePlayer(s, dt) {
-    var decay = Math.exp(-PLAYER_STIFFNESS * dt)
+    var decay = Math.exp(-s.stiffness * dt)
     var offset = s.player - s.target
-    var c = (s.playerSpeed + PLAYER_STIFFNESS * offset) * dt
-    s.playerSpeed = (s.playerSpeed - PLAYER_STIFFNESS * c) * decay
+    var c = (s.playerSpeed + s.stiffness * offset) * dt
+    s.playerSpeed = (s.playerSpeed - s.stiffness * c) * decay
     s.player = s.target + (offset + c) * decay
     if (s.player < MIN_Y || s.player > MAX_Y) {
         s.player = clamp(s.player, MIN_Y, MAX_Y)

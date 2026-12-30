@@ -66,6 +66,28 @@ for (const fps of [30, 60]) {
     console.log(`${fps} fps: paddle speed varies ${(low * 100).toFixed(0)}-${(high * 100).toFixed(0)}% while turning`);
     assert.ok(low > 0.6 && high < 1.4, "paddle must glide between encoder steps");
 }
+// Fine reports (every 12 ms, delayed 5-20 ms by radio) must follow the hand in a straight line.
+{
+    const p = E.create(1.4, 1, seeded(1)), rnd = seeded(7), speed = 0.7, queue = [];
+    E.movePlayer(p, -99, true);
+    for (let i = 0; i < 60; i++) E.advance(p, 1 / 60);
+    let arrival = 0, sent = 0;
+    for (let t = 0; t < 1; t += 0.012) {
+        const ticks = Math.floor(speed * t / E.STEP * 100);
+        arrival = Math.max(arrival, t + 0.005 + rnd() * 0.015);
+        queue.push([arrival, ticks - sent]); sent = ticks;
+    }
+    const lags = [];
+    for (let t = 0; t < 0.95; t += 1 / 60) {
+        while (queue.length && queue[0][0] <= t) E.movePlayer(p, queue.shift()[1] / 100, true);
+        E.advance(p, 1 / 60);
+        if (t > 0.2) lags.push(t + 1 / 60 - (p.player - E.MIN_Y) / speed);
+    }
+    const lag = lags.reduce((a, b) => a + b) / lags.length;
+    const off = Math.max(...lags.map(l => Math.abs(l - lag))) * speed;
+    console.log(`fine mode: ${(lag * 1000).toFixed(0)} ms behind the hand, at most ${(off * 480).toFixed(1)} px off a straight line`);
+    assert.ok(lag < 0.06 && off * 480 < 5, "fine mode must be direct and linear");
+}
 const one = E.create(1.4, 1), two = E.create(1.4, 2);
 E.movePlayer(one, 1); E.movePlayer(two, 1);
 assert.ok(Math.abs((two.target - 0.5) - 2 * (one.target - 0.5)) < 1e-9, "sensitivity must scale the step");

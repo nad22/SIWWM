@@ -26,8 +26,17 @@ FocusScope {
         ball.y = (game.ballY - Engine.BALL / 2) * field.height
     }
 
-    function turn(steps) {
-        Engine.movePlayer(game, steps)
+    function turn(steps, fine) {
+        Engine.movePlayer(game, steps, fine)
+    }
+
+    // Captured encoder input is not a key event, so report the activity here.
+    function encoderInput(steps, fine) {
+        idleTracker.resetActivity()
+        if (root.screenSaverActive)
+            root.dismissScreenSaver()
+        else
+            turn(steps, fine)
     }
 
     function pause() {
@@ -47,13 +56,10 @@ FocusScope {
 
     Connections {
         target: vcrHardware
+        function onEncoderMoved(steps) { pongRoot.encoderInput(steps, true) }
+        // Remote firmware without fine reports
         function onEncoderTurned(direction, fast, seconds) {
-            // Captured encoder turns are not key events, so report the activity here.
-            idleTracker.resetActivity()
-            if (root.screenSaverActive)
-                root.dismissScreenSaver()
-            else
-                pongRoot.turn(direction * (fast ? 10 : 1))
+            pongRoot.encoderInput(direction * (fast ? 10 : 1), false)
         }
     }
 
@@ -69,9 +75,9 @@ FocusScope {
                 || event.key === Qt.Key_Back || event.key === Qt.Key_X) {
             pongRoot.exitToMenu()
         } else if (event.key === Qt.Key_Up) {
-            pongRoot.turn(-1)
+            pongRoot.turn(-1, false)
         } else if (event.key === Qt.Key_Down) {
-            pongRoot.turn(1)
+            pongRoot.turn(1, false)
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
             if (!event.isAutoRepeat) {
                 Engine.action(pongRoot.game)

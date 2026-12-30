@@ -88,8 +88,9 @@ public:
     Q_INVOKABLE void disconnectRemote();
     Q_INVOKABLE void reconnectRemote();
     // A view that handles encoderTurned itself (e.g. a game) captures the encoder so turning
-    // no longer scrolls. Capture ends when the owner is destroyed.
-    Q_INVOKABLE void captureEncoder(QObject *owner) { m_encoderOwner = owner; }
+    // no longer scrolls, and switches the remote to fine reports (encoderMoved). Capture ends
+    // when the owner is destroyed.
+    Q_INVOKABLE void captureEncoder(QObject *owner);
     bool encoderCaptured() const { return !m_encoderOwner.isNull(); }
 
 signals:
@@ -99,6 +100,9 @@ signals:
     // One turn event of the remote's rotary encoder. direction is +1 or -1; seconds is the
     // configured seek distance for slow or fast turning.
     void encoderTurned(int direction, bool fast, int seconds);
+    // Fine movement while the encoder is captured, in fractions of a normal step. Needs remote
+    // firmware with raw mode; older firmware keeps sending encoderTurned.
+    void encoderMoved(double steps);
     void osdRequested(const QString &text);
     void remoteStatusChanged();
 
@@ -153,6 +157,7 @@ private:
     void closeRemote();
     void watchRemoteSocket(bool connecting);
     void unwatchRemoteSocket();
+    void sendEncoderMode();
 
     QString m_appRoot;
     QString m_dataRoot;

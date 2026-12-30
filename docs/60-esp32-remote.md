@@ -49,6 +49,17 @@ CHAPTER_PREV
 
 Commands are CRLF-terminated. SIWWM maps supported commands through `VcrHardwareController` and `InputManager`.
 
+## Encoder Raw Mode
+
+A view that captures the encoder (Pong) switches the remote with a line sent to it:
+
+```text
+MODE:RAW     report encoder ticks since the last report as ENC:<n>, every 12 ms
+MODE:STEP    back to SEEK commands; also the default after every connect
+```
+
+Older firmware ignores these lines.
+
 ## Firmware Build
 
 The ESP32 firmware is maintained alongside the VCR-RPi hardware project. Build and upload it from that firmware directory with PlatformIO:
@@ -85,7 +96,7 @@ bluetoothctl info <MAC_ADDRESS>
 ## Rotary Encoder
 
 - During playback, the encoder seeks by the configured slow or fast distance.
-- In **Games > Pong**, it moves the paddle. OK serves and pauses, Back quits to the main menu. **Settings > Games > Paddle Sensitivity** sets how far it moves per step.
+- In **Games > Pong**, it moves the paddle. OK serves and pauses, Back quits to the main menu. **Settings > Games > Paddle Sensitivity** sets how far it moves per step. Linear, low-lag control needs remote firmware with raw mode (see below); older firmware moves the paddle in steps.
 - Everywhere else, it scrolls the current list: one row per step, three rows when turned fast.
 
 The firmware sends the same `SEEK:+10` / `SEEK:-10` commands for fast turning and for the two seek buttons, so those buttons follow the same rules, including **Invert Encoder**.

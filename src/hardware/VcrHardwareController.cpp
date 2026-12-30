@@ -2445,6 +2445,8 @@ void VcrHardwareController::connectRemote() {
         }
     } else {
         watchRemoteSocket(false);
+        if (encoderCaptured())
+            sendEncoderMode();
         m_remoteStatus = "Connected";
         emit remoteStatusChanged();
     }
@@ -2470,6 +2472,28 @@ void VcrHardwareController::unwatchRemoteSocket() {
     m_remoteNotifier->setEnabled(false);
     m_remoteNotifier->deleteLater();
     m_remoteNotifier = nullptr;
+}
+
+void VcrHardwareController::captureEncoder(QObject *owner) {
+    m_encoderOwner = owner;
+    if (owner) {
+        connect(owner, &QObject::destroyed, this, [this] {
+            if (!encoderCaptured())
+                sendEncoderMode();
+        });
+    }
+    sendEncoderMode();
+}
+
+// The remote falls back to step mode by itself when the connection drops.
+void VcrHardwareController::sendEncoderMode() {
+#ifdef VCR_BLUETOOTH_AVAILABLE
+    if (m_remoteSocket < 0 || m_remoteConnecting)
+        return;
+    const QByteArray command = encoderCaptured() ? "MODE:RAW\n" : "MODE:STEP\n";
+    if (::send(m_remoteSocket, command.constData(), command.size(), MSG_NOSIGNAL) != command.size())
+        qWarning("[vcr.remote] could not set encoder mode: %s", std::strerror(errno));
+#endif
 }
 
 void VcrHardwareController::readRemoteSocket() {
@@ -2499,6 +2523,8 @@ void VcrHardwareController::readRemoteSocket() {
         }
         m_remoteConnecting = false;
         watchRemoteSocket(false);
+        if (encoderCaptured())
+            sendEncoderMode();
         qInfo("[vcr.remote] connected to %s", qPrintable(m_remoteAddress));
         m_remoteStatus = "Connected";
         emit remoteStatusChanged();
@@ -2518,6 +2544,17 @@ void VcrHardwareController::readRemoteSocket() {
             if (event.isEmpty() || event == "HEARTBEAT")
                 continue;
             recordActivity();
+            if (event.startsWith("ENC:")) {   // up to 80 per second, so not logged
+                bool ok = false;
+                const int ticks = event.mid(4).toInt(&ok);
+                if (ok && encoderCaptured()) {
+                    constexpr double kTicksPerStep = 100.0;   // firmware ENCODER_SENSITIVITY
+                    const bool inverted = m_remoteConfig.value("encoder").toMap()
+                                              .value("inverted", false).toBool();
+                    emit encoderMoved((inverted ? -ticks : ticks) / kTicksPerStep);
+                }
+                continue;
+            }
             qInfo("[vcr.remote] event=%s", qPrintable(event));
 
             if (event.startsWith("SEEK:")) {
