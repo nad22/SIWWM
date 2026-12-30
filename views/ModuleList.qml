@@ -40,8 +40,8 @@ FocusScope {
         visible: vcrHardware ? vcrHardware.tapeLoaded : false
         anchors.left: parent.left
         anchors.leftMargin: root.sw * 0.125
-        anchors.top: menuList.top
-        anchors.topMargin: root.sh * 0.1666666
+        // Two empty rows below the last entry; a long menu scrolls above it.
+        y: Math.min(menuList.y + (menuList.count + 2) * root.sh * 0.0583333, root.sh * 0.73)
         width: root.sw * 0.75
         height: root.sh * 0.1166666
         clip: true
@@ -120,7 +120,9 @@ FocusScope {
         anchors.topMargin: root.sh * 0.25 //120
         anchors.leftMargin: root.sw * 0.115625 //74
         width: root.sw * 0.76875 //492
-        height: root.sh * 0.525 //252
+        height: tapeNameField.visible
+                ? Math.min(root.sh * 0.525, tapeNameField.y - y - root.sh * 0.0133333)
+                : root.sh * 0.525 //252
         clip: true;
         focus: true;
 

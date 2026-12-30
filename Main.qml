@@ -288,6 +288,20 @@ Window {
         }
     }
 
+    // Set by a player that stops mpv only to start it again (e.g. to switch a transcoded track).
+    property bool playerRestarting: false
+
+    // Stop always leads to the main menu, with the cursor where it was.
+    function returnToMenu() {
+        var menuState = appNavStack.length > 0 ? appNavStack[0].listState || {} : {}
+        if (appNavStack.length > 0 || !String(moduleLoader.source).endsWith("views/ModuleList.qml")) {
+            appNavStack = []
+            appCurrentParams = {}
+            moduleLoader.setSource("views/ModuleList.qml", { "navListState": menuState })
+        }
+        moduleLoader.forceActiveFocus()
+    }
+
     // --- MPV PLAYBACK TRACKING ---
     // Block the screen saver while mpv is playing so it never flashes during or
     // immediately after playback. The core guard is in IdleTracker (mpvActive
@@ -305,16 +319,16 @@ Window {
             idleTracker.mpvActive = false
             idleTracker.resetActivity()
             root.dismissScreenSaver()
+            var restarting = root.playerRestarting
+            root.playerRestarting = false
             if (root.resetPending) {
                 Qt.callLater(root.finishReset)
                 return
             }
-            if (!mpvController.isTvMode() && (reason === "stopped" || reason === "failed") ) {
-                root.appNavStack = []
-                root.appCurrentParams = {}
-                moduleLoader.setSource("views/ModuleList.qml", {})
-                moduleLoader.forceActiveFocus()
-            }
+            // A failed start stays with the module, which may retry or show an error.
+            // Later, because the player view still has to save its position.
+            if (!mpvController.isTvMode() && reason === "stopped" && !restarting)
+                Qt.callLater(root.returnToMenu)
         }
     }
 

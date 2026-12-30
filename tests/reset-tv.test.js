@@ -158,7 +158,7 @@ assert.match(mainSource,
     "TV EOF must be handled as a continuing TV playback");
 const qmlSource = fs.readFileSync(path.join(__dirname, "..", "Main.qml"), "utf8");
 assert.match(qmlSource,
-    /if \(!mpvController\.isTvMode\(\) && \(reason === "stopped" \|\| reason === "failed"\)/,
+    /if \(!mpvController\.isTvMode\(\) && reason === "stopped" && !restarting\)\s*Qt\.callLater\(root\.returnToMenu\)/,
     "QML must not leave the TV root on normal TV EOF");
 
 assert.match(playerSource,

@@ -26,7 +26,7 @@ public:
     int position()    const { return m_position;    }
     int duration()    const { return m_duration;    }
     int playlistPos() const { return m_playlistPos; }
-    bool isTvMode() const { return m_tvMode; }
+    Q_INVOKABLE bool isTvMode() const { return m_tvMode; }
     bool isPaused() const { return m_paused; }
     bool isDvdMenuMode() const { return m_dvdMenuMode; }
 

@@ -594,6 +594,7 @@ FocusScope {
             if (!isTranscoding || subtitleStreams.length === 0) return
             playerRoot.lastKnownPositionMs = mpvController.position
             playerRoot.pendingTrackSwitch = "sub"
+            root.playerRestarting = true
             mpvController.stop()
         }
 
@@ -604,6 +605,7 @@ FocusScope {
             if (!isTranscoding || audioStreams.length === 0) return
             playerRoot.lastKnownPositionMs = mpvController.position
             playerRoot.pendingTrackSwitch = "audio"
+            root.playerRestarting = true
             mpvController.stop()
         }
 
