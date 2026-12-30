@@ -38,7 +38,8 @@ FocusScope {
     }
 
     Component.onCompleted: {
-        game = Engine.create(field.width / field.height)
+        var sensitivity = parseFloat(appCore.get_setting(moduleRoot.moduleId, "paddle_sensitivity"))
+        game = Engine.create(field.width / field.height, sensitivity > 0 ? sensitivity / 100 : 1)
         sync()
         // Released automatically when this view is destroyed.
         vcrHardware.captureEncoder(pongRoot)
@@ -86,7 +87,7 @@ FocusScope {
         running: pongRoot.game !== null && pongRoot.mode !== "paused"
         onTriggered: {
             // Cap long frames so a hiccup slows the ball instead of making it jump.
-            Engine.advance(pongRoot.game, Math.min(frameTime, 0.05))
+            Engine.advance(pongRoot.game, Math.min(smoothFrameTime, 0.05))
             pongRoot.sync()
         }
     }

@@ -14,7 +14,7 @@ function seeded(seed) {
 
 // Plays one match. `player` returns encoder steps, at most one per 80 ms like the firmware.
 function match(seed, player, fps) {
-    const s = E.create(1.4, seeded(seed));
+    const s = E.create(1.4, 1, seeded(seed));
     let time = 0, next = 0, longest = 0;
     while (s.mode !== "over") {
         assert.ok(time < 3600, "match must finish");
@@ -48,7 +48,29 @@ for (const fps of [20, 60]) {
     assert.ok(wins(played) > 60, "a player who follows the ball must be able to win");
 }
 
-const s = E.create(1.4, seeded(1));
+// Steady turning must look like steady motion, not stop-and-go between encoder steps.
+for (const fps of [30, 60]) {
+    const p = E.create(1.4, 0.8, seeded(1));
+    E.movePlayer(p, -99);
+    for (let i = 0; i < fps; i++) E.advance(p, 1 / fps);
+    const speeds = [];
+    let next = 0;
+    for (let t = 0; t < 0.88; t += 1 / fps) {
+        if (t >= next) { E.movePlayer(p, 1); next += 0.08; }
+        const before = p.player;
+        E.advance(p, 1 / fps);
+        if (t > 0.3) speeds.push(p.player - before);
+    }
+    const mean = speeds.reduce((a, b) => a + b) / speeds.length;
+    const low = Math.min(...speeds) / mean, high = Math.max(...speeds) / mean;
+    console.log(`${fps} fps: paddle speed varies ${(low * 100).toFixed(0)}-${(high * 100).toFixed(0)}% while turning`);
+    assert.ok(low > 0.6 && high < 1.4, "paddle must glide between encoder steps");
+}
+const one = E.create(1.4, 1), two = E.create(1.4, 2);
+E.movePlayer(one, 1); E.movePlayer(two, 1);
+assert.ok(Math.abs((two.target - 0.5) - 2 * (one.target - 0.5)) < 1e-9, "sensitivity must scale the step");
+
+const s = E.create(1.4, 1, seeded(1));
 assert.equal(s.mode, "ready");
 E.action(s); assert.equal(s.mode, "play");
 E.action(s); assert.equal(s.mode, "paused");

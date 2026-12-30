@@ -9,6 +9,14 @@
       "label": "ENABLED",
       "type": "toggle",
       "default": "ON"
+    },
+    {
+      "key": "paddle_sensitivity",
+      "label": "Paddle Sensitivity",
+      "type": "list_single",
+      "options": ["50%", "75%", "100%", "125%", "150%", "200%", "300%"],
+      "default": "100%",
+      "description": "How far the paddle moves per encoder step"
     }
   ]
 }

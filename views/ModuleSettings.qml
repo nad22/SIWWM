@@ -120,7 +120,7 @@ FocusScope {
             } else {
                 opts = item.options || []
                 if (opts.length === 0) return
-                var curVal = currentValues[item.key] || opts[0]
+                var curVal = currentValues[item.key] || item.default || opts[0]
                 var ci = opts.indexOf(curVal)
                 if (ci < 0) ci = 0
                 var ni = (ci + direction + opts.length) % opts.length

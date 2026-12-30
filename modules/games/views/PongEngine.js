@@ -12,9 +12,10 @@ var WIN_SCORE = 11
 var MIN_Y = PADDLE_HALF
 var MAX_Y = 1 - PADDLE_HALF
 // The remote reports at most about 12 encoder steps per second, so 12 steps cover the
-// whole field; the paddle glides between them to look smooth.
+// whole field at normal sensitivity. The paddle follows them as a critically damped spring:
+// moving at a fixed speed would stop and start again between two steps.
 var STEP = (MAX_Y - MIN_Y) / 12
-var PLAYER_SPEED = 3.2
+var PLAYER_STIFFNESS = 25    // higher reacts faster but shows the individual steps
 var CPU_SPEED = 0.62
 var CPU_ERROR = PADDLE_HALF * 1.35
 var BALL_SPEED = 0.8
@@ -26,10 +27,11 @@ function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)) }
 function approach(v, target, maxDelta) { return v + clamp(target - v, -maxDelta, maxDelta) }
 
 // mode: "ready" (wait for serve), "play", "paused", "over"
-function create(aspect, random) {
+function create(aspect, sensitivity, random) {
     return {
         aspect: aspect, random: random || Math.random, mode: "ready",
-        player: 0.5, target: 0.5, cpu: 0.5, cpuError: 0,
+        sensitivity: sensitivity || 1,
+        player: 0.5, playerSpeed: 0, target: 0.5, cpu: 0.5, cpuError: 0,
         ballX: aspect / 2, ballY: 0.5, vx: 0, vy: 0, hits: 0,
         playerScore: 0, cpuScore: 0, serveDir: 1
     }
@@ -37,7 +39,7 @@ function create(aspect, random) {
 
 function movePlayer(s, steps) {
     if (s.mode !== "paused")
-        s.target = clamp(s.target + steps * STEP, MIN_Y, MAX_Y)
+        s.target = clamp(s.target + steps * STEP * s.sensitivity, MIN_Y, MAX_Y)
 }
 
 // The one action button: serve, pause, resume, or start a new match.
@@ -91,10 +93,23 @@ function hitPaddle(s, oldX, oldY, faceX, paddleY, dir) {
     return true
 }
 
+// Exact solution of the spring for one time step, so it is stable at any frame rate.
+function glidePlayer(s, dt) {
+    var decay = Math.exp(-PLAYER_STIFFNESS * dt)
+    var offset = s.player - s.target
+    var c = (s.playerSpeed + PLAYER_STIFFNESS * offset) * dt
+    s.playerSpeed = (s.playerSpeed - PLAYER_STIFFNESS * c) * decay
+    s.player = s.target + (offset + c) * decay
+    if (s.player < MIN_Y || s.player > MAX_Y) {
+        s.player = clamp(s.player, MIN_Y, MAX_Y)
+        s.playerSpeed = 0
+    }
+}
+
 function advance(s, dt) {
     if (s.mode === "paused")
         return
-    s.player = approach(s.player, s.target, PLAYER_SPEED * dt)
+    glidePlayer(s, dt)
     if (s.mode !== "play")
         return
 
