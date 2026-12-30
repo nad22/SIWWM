@@ -76,6 +76,8 @@ Servo2 is a position servo opened/closed with smooth or direct pulse updates acc
 
 NFC cards route through the NFC module and can hand off to another module. Bluetooth remote commands arrive as text events and are normalized by the input manager.
 
+`ZaparooLibrary` keeps Zaparoo Core's media database in step with SIWWM. It writes `~/.local/share/zaparoo/launchers/SIWWM.toml` from the media folders set for Local Tapes, TV and Ambient Mode, then requests a scan of the `Video` system. It does so at startup, when one of these folders is changed, and about 30 seconds after files were added or removed. Scans wait until no video is playing. Do not edit `SIWWM.toml`; it is overwritten.
+
 ## Configuration Files
 
 - `config/vcr-hardware.json`: runtime hardware map

@@ -33,6 +33,7 @@
 #include "hardware/VcrHardwareController.h"
 #include "update/UpdateManager.h"
 #include "util/ExecPath.h"
+#include "util/ZaparooLibrary.h"
 #include "util/DisplayHandoff.h"
 #ifdef Q_OS_MAC
 #include "util/MacosUtils.h"
@@ -242,6 +243,7 @@ int main(int argc, char *argv[]) {
         qWarning("[Zaparoo] Could not create media handoff socket: %s",
                  qPrintable(zaparooServer.errorString()));
     }
+    ZaparooLibrary      zaparooLibrary(dataRoot, &appCore, [&mpvController] { return mpvController.playbackActive(); });
     IdleTracker         idleTracker(60);   // disabled until Main.qml applies the saved setting
     UpdateManager       updateManager(appRoot, dataRoot);
     QObject::connect(&idleTracker, &IdleTracker::activityDetected,

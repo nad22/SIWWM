@@ -280,13 +280,14 @@ for section, key_line in (
     ("zapscript", 'allow_execute = ["/usr/local/libexec/siwwm-zaparoo-delay", "/usr/local/libexec/siwwm-zaparoo-remove"]'),
 ):
     header = "[" + section + "]"
-    key = key_line.split("=", 1)[0].strip()
+    # Every key we are about to write; leaving one behind would duplicate it, which is invalid.
+    keys = "|".join(re.escape(line.split("=", 1)[0].strip()) for line in key_line.split("\n"))
 
     if re.search(r"(?m)^" + re.escape(header) + r"\s*$", text):
         text = re.sub(
             r"(?ms)^" + re.escape(header) + r"\s*$\n(?:(?!^\[).)*",
-            lambda m: re.sub(r"(?m)^" + re.escape(key) + r"\s*=.*$\n?", "", m.group(0), count=1)
-                      + key_line + "\n",
+            lambda m: re.sub(r"(?m)^(?:" + keys + r")\s*=.*$\n?", "", m.group(0)).rstrip()
+                      + "\n" + key_line + "\n\n",
             text,
             count=1,
         )
@@ -344,21 +345,7 @@ exec /usr/local/bin/siwwm --stop-media
 ZAPAROO_REMOVE_SCRIPT
 sudo chmod 0755 /usr/local/libexec/siwwm-zaparoo-remove
 
-ZAPAROO_LAUNCHERS="${OWNER_HOME}/.local/share/zaparoo/launchers"
-sudo -u "${OWNER_USER}" -H mkdir -p "${ZAPAROO_LAUNCHERS}"
-sudo -u "${OWNER_USER}" -H tee "${ZAPAROO_LAUNCHERS}/SIWWM.toml" > /dev/null << ZAPAROO_LAUNCHER
-[[launchers.custom]]
-id = "SIWWM"
-system = "Video"
-media_dirs = [
-  "${OWNER_HOME}/.local/share/SIWWM/media",
-  "${OWNER_HOME}/.local/share/SIWWM/tv",
-  "${OWNER_HOME}/.local/share/SIWWM/ambient"
-]
-file_exts = [".mp4", ".mkv", ".avi", ".mov", ".m4v", ".webm", ".wmv", ".flv", ".f4v", ".mpg", ".mpeg", ".vob"]
-execute = "/usr/local/bin/siwwm --play-media \"[[media_path]]\""
-lifecycle = "blocking"
-ZAPAROO_LAUNCHER
+# SIWWM writes the launcher file with its media folders itself (src/util/ZaparooLibrary.cpp).
 
 # ── Download tarball ───────────────────────────────────────────────────────────
 echo "Downloading ${TARBALL}..."
