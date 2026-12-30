@@ -2,6 +2,7 @@
 #include <QObject>
 #include <QProcess>
 #include <QLocalSocket>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QJsonArray>
 #include <QStringList>
@@ -55,11 +56,14 @@ public:
     Q_INVOKABLE void seekTo(int positionMs);
     Q_INVOKABLE void seekRelative(double seconds);
     // Relative seek that also shows the position menu, for the remote's rotary encoder.
-    void seekStep(int seconds);
+    void seekStep(double seconds);
     Q_INVOKABLE void changeChapter(int direction);
     // Spool at baseSpeed film-seconds per second; pressing the same direction again adds stepSpeed.
     Q_INVOKABLE void shuttle(int direction, double baseSpeed, double stepSpeed);
     Q_INVOKABLE void stopShuttle();
+    // The button behind shuttle() was let go. After a long press playback resumes, after a
+    // short one spooling continues.
+    void releaseShuttleButton();
     Q_INVOKABLE void showTransport(const QString &text);
     void showVcrStatus(const QString &text);
     bool shuttling() const { return m_shuttleDir != 0; }
@@ -156,6 +160,7 @@ private:
     QTimer       *m_shuttleTimer   = nullptr;
     int           m_shuttleDir     = 0;
     double        m_shuttleSpeed   = 0;
+    QElapsedTimer m_shuttlePress;
     QString       m_appRoot;
     QString       m_dataRoot;
     QString       m_socketPath;

@@ -1,12 +1,10 @@
 // Plays full Pong matches against the engine: node tests/pong.test.js
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "..", "modules", "games", "views", "PongEngine.js"), "utf8");
-const E = vm.createContext({ Math });
-vm.runInContext(source.replace(".pragma library", ""), E);
+const { load } = require("./games-loader.js");
+const E = load("PongEngine.js");
+
+const STEP = E.create(1.4).paddle.step;
 
 function seeded(seed) {
     return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -23,7 +21,7 @@ function match(seed, player, fps) {
         E.advance(s, 1 / fps);
         time += 1 / fps;
         longest = Math.max(longest, s.hits);
-        for (const y of [s.player, s.target, s.cpu])
+        for (const y of [s.paddle.pos, s.paddle.target, s.cpu])
             assert.ok(y >= E.MIN_Y - 1e-9 && y <= E.MAX_Y + 1e-9, "paddle must stay on the field");
         assert.ok(s.ballY >= 0 && s.ballY <= 1, "ball must stay between the walls");
         assert.ok(Math.hypot(s.vx, s.vy) <= E.BALL_SPEED_MAX + 1e-9, "ball speed must be capped");
@@ -33,7 +31,7 @@ function match(seed, player, fps) {
 }
 
 const idle = () => 0;
-const track = s => { const d = s.ballY - s.target; return Math.abs(d) > E.STEP / 2 ? Math.sign(d) : 0; };
+const track = s => { const d = s.ballY - s.paddle.target; return Math.abs(d) > STEP / 2 ? Math.sign(d) : 0; };
 
 for (const fps of [20, 60]) {
     const lost = [], played = [];
@@ -57,9 +55,9 @@ for (const fps of [30, 60]) {
     let next = 0;
     for (let t = 0; t < 0.88; t += 1 / fps) {
         if (t >= next) { E.movePlayer(p, 1); next += 0.08; }
-        const before = p.player;
+        const before = p.paddle.pos;
         E.advance(p, 1 / fps);
-        if (t > 0.3) speeds.push(p.player - before);
+        if (t > 0.3) speeds.push(p.paddle.pos - before);
     }
     const mean = speeds.reduce((a, b) => a + b) / speeds.length;
     const low = Math.min(...speeds) / mean, high = Math.max(...speeds) / mean;
@@ -73,7 +71,7 @@ for (const fps of [30, 60]) {
     for (let i = 0; i < 60; i++) E.advance(p, 1 / 60);
     let arrival = 0, sent = 0;
     for (let t = 0; t < 1; t += 0.012) {
-        const ticks = Math.floor(speed * t / E.STEP * 100);
+        const ticks = Math.floor(speed * t / STEP * 100);
         arrival = Math.max(arrival, t + 0.005 + rnd() * 0.015);
         queue.push([arrival, ticks - sent]); sent = ticks;
     }
@@ -81,7 +79,7 @@ for (const fps of [30, 60]) {
     for (let t = 0; t < 0.95; t += 1 / 60) {
         while (queue.length && queue[0][0] <= t) E.movePlayer(p, queue.shift()[1] / 100, true);
         E.advance(p, 1 / 60);
-        if (t > 0.2) lags.push(t + 1 / 60 - (p.player - E.MIN_Y) / speed);
+        if (t > 0.2) lags.push(t + 1 / 60 - (p.paddle.pos - E.MIN_Y) / speed);
     }
     const lag = lags.reduce((a, b) => a + b) / lags.length;
     const off = Math.max(...lags.map(l => Math.abs(l - lag))) * speed;
@@ -90,7 +88,7 @@ for (const fps of [30, 60]) {
 }
 const one = E.create(1.4, 1), two = E.create(1.4, 2);
 E.movePlayer(one, 1); E.movePlayer(two, 1);
-assert.ok(Math.abs((two.target - 0.5) - 2 * (one.target - 0.5)) < 1e-9, "sensitivity must scale the step");
+assert.ok(Math.abs((two.paddle.target - 0.5) - 2 * (one.paddle.target - 0.5)) < 1e-9, "sensitivity must scale the step");
 
 const s = E.create(1.4, 1, seeded(1));
 assert.equal(s.mode, "ready");
@@ -98,7 +96,7 @@ E.action(s); assert.equal(s.mode, "play");
 E.action(s); assert.equal(s.mode, "paused");
 const x = s.ballX; E.advance(s, 0.05); E.movePlayer(s, 5);
 assert.equal(s.ballX, x, "pause must stop the ball");
-assert.equal(s.target, 0.5, "pause must hold the paddle");
+assert.equal(s.paddle.target, 0.5, "pause must hold the paddle");
 E.action(s); assert.equal(s.mode, "play");
 s.mode = "over"; s.cpuScore = 11; E.action(s);
 assert.equal(s.cpuScore, 0, "a new match must reset the score");

@@ -1,4 +1,5 @@
 .pragma library
+.import "Glide.js" as Glide
 
 // Pong rules and physics, independent of rendering. Unit: the field is 1 high and
 // `aspect` wide; positions are centres, speeds are units per second.
@@ -11,13 +12,6 @@ var WIN_SCORE = 11
 
 var MIN_Y = PADDLE_HALF
 var MAX_Y = 1 - PADDLE_HALF
-// The remote reports at most about 12 encoder steps per second, so 12 steps cover the
-// whole field at normal sensitivity. The paddle follows them as a critically damped spring:
-// moving at a fixed speed would stop and start again between two steps.
-var STEP = (MAX_Y - MIN_Y) / 12
-// Higher stiffness reacts faster but shows the individual updates more.
-var STIFFNESS_STEPS = 25     // buttons, keys and whole encoder steps
-var STIFFNESS_FINE = 80      // fine encoder reports: only hides radio jitter
 var CPU_SPEED = 0.62
 var CPU_ERROR = PADDLE_HALF * 1.35
 var BALL_SPEED = 0.8
@@ -32,17 +26,15 @@ function approach(v, target, maxDelta) { return v + clamp(target - v, -maxDelta,
 function create(aspect, sensitivity, random) {
     return {
         aspect: aspect, random: random || Math.random, mode: "ready",
-        sensitivity: sensitivity || 1,
-        player: 0.5, playerSpeed: 0, stiffness: STIFFNESS_STEPS, target: 0.5, cpu: 0.5, cpuError: 0,
+        paddle: Glide.create(MIN_Y, MAX_Y, sensitivity), cpu: 0.5, cpuError: 0,
         ballX: aspect / 2, ballY: 0.5, vx: 0, vy: 0, hits: 0,
         playerScore: 0, cpuScore: 0, serveDir: 1
     }
 }
 
 function movePlayer(s, steps, fine) {
-    s.stiffness = fine ? STIFFNESS_FINE : STIFFNESS_STEPS
     if (s.mode !== "paused")
-        s.target = clamp(s.target + steps * STEP * s.sensitivity, MIN_Y, MAX_Y)
+        Glide.move(s.paddle, steps, fine)
 }
 
 // The one action button: serve, pause, resume, or start a new match.
@@ -96,23 +88,10 @@ function hitPaddle(s, oldX, oldY, faceX, paddleY, dir) {
     return true
 }
 
-// Exact solution of the spring for one time step, so it is stable at any frame rate.
-function glidePlayer(s, dt) {
-    var decay = Math.exp(-s.stiffness * dt)
-    var offset = s.player - s.target
-    var c = (s.playerSpeed + s.stiffness * offset) * dt
-    s.playerSpeed = (s.playerSpeed - s.stiffness * c) * decay
-    s.player = s.target + (offset + c) * decay
-    if (s.player < MIN_Y || s.player > MAX_Y) {
-        s.player = clamp(s.player, MIN_Y, MAX_Y)
-        s.playerSpeed = 0
-    }
-}
-
 function advance(s, dt) {
     if (s.mode === "paused")
         return
-    glidePlayer(s, dt)
+    Glide.advance(s.paddle, dt)
     if (s.mode !== "play")
         return
 
@@ -129,7 +108,7 @@ function advance(s, dt) {
 
     var face = PADDLE_X + PADDLE_W + BALL / 2
     if (s.vx < 0) {
-        if (hitPaddle(s, oldX, oldY, face, s.player, 1)) aimCpu(s)
+        if (hitPaddle(s, oldX, oldY, face, s.paddle.pos, 1)) aimCpu(s)
     } else {
         hitPaddle(s, oldX, oldY, s.aspect - face, s.cpu, -1)
     }

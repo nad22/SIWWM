@@ -93,7 +93,8 @@
       "slow_seek_seconds": 1,
       "fast_seek_seconds": 10,
       "fast_trigger_steps": 10,
-      "sensitivity": 100,
+      "menu_sensitivity": 100,
+      "video_sensitivity": 100,
       "inverted": false
     }
   }

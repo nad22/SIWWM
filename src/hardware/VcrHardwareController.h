@@ -7,6 +7,7 @@
 #include <QString>
 #include <QHash>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -87,22 +88,25 @@ public:
     Q_INVOKABLE void forgetRemoteDevice(const QString &address);
     Q_INVOKABLE void disconnectRemote();
     Q_INVOKABLE void reconnectRemote();
-    // A view that handles encoderTurned itself (e.g. a game) captures the encoder so turning
-    // no longer scrolls, and switches the remote to fine reports (encoderMoved). Capture ends
-    // when the owner is destroyed.
-    Q_INVOKABLE void captureEncoder(QObject *owner);
+    // A view that handles the encoder itself (e.g. a game) captures it: turning then arrives
+    // as encoderMoved instead of scrolling. Capture ends when the owner is destroyed.
+    Q_INVOKABLE void captureEncoder(QObject *owner) { m_encoderOwner = owner; }
     bool encoderCaptured() const { return !m_encoderOwner.isNull(); }
+    // Tells whether a video is running, which decides what the encoder does.
+    void setPlaybackQuery(std::function<bool()> query) { m_playbackQuery = std::move(query); }
 
 signals:
     void stateChanged();
     void actionRequested(const QString &action);
     void actionReleased(const QString &action);
-    // One turn event of the remote's rotary encoder. direction is +1 or -1; seconds is the
-    // configured seek distance for slow or fast turning.
-    void encoderTurned(int direction, bool fast, int seconds);
-    // Fine movement while the encoder is captured, in fractions of a normal step. Needs remote
-    // firmware with raw mode; older firmware keeps sending encoderTurned.
+    // Encoder movement, already scaled by the menu or video sensitivity.
+    void encoderScrolled(int rows);
+    void encoderSeeked(double seconds);
+    // Fine movement while the encoder is captured, in fractions of a normal step.
     void encoderMoved(double steps);
+    // The remote's +10/-10 buttons, and the encoder of remote firmware without raw mode.
+    // direction is +1 or -1.
+    void encoderTurned(int direction, bool fast, int seconds);
     void osdRequested(const QString &text);
     void remoteStatusChanged();
 
@@ -157,7 +161,11 @@ private:
     void closeRemote();
     void watchRemoteSocket(bool connecting);
     void unwatchRemoteSocket();
-    void sendEncoderMode();
+    void requestRawMode();
+    void handleEncoderTicks(int ticks);
+    void flushEncoderSeek();
+    void releaseRemoteCommand(const QString &command);
+    void releaseAllRemoteCommands();
 
     QString m_appRoot;
     QString m_dataRoot;
@@ -253,7 +261,18 @@ private:
     QSocketNotifier *m_remoteNotifier = nullptr;
     bool m_remoteConnecting = false;
     bool m_remotePairing = false;
+    bool m_remoteRaw = false;    // remote reports fine encoder movement
+    bool m_remoteHold = false;   // remote reports button releases
+    qint64 m_lastRemoteRxMs = 0;
+    QHash<QString, QString> m_heldRemoteCommands;   // command -> action it triggered
     QPointer<QObject> m_encoderOwner;
+    std::function<bool()> m_playbackQuery;
+    double m_encoderSteps = 0;   // turned but not yet acted on
+    double m_encoderRate = 0;    // smoothed steps per second
+    qint64 m_lastEncoderMs = 0;
+    bool m_encoderSeeking = false;
+    double m_pendingSeek = 0;
+    QTimer m_seekTimer;
     QString m_remoteRxBuffer;
     qint64 m_lastRemoteReconnectMs = 0;
 

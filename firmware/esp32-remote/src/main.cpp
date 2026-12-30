@@ -49,7 +49,8 @@ const uint8_t NUM_BUTTONS = sizeof(buttons) / sizeof(ButtonState);
 bool bt_initialized = false;
 
 // Raw mode, switched by the host with "MODE:RAW" / "MODE:STEP": report encoder movement as
-// "ENC:<ticks>" in short intervals instead of SEEK steps, for games that need linear control.
+// "ENC:<ticks>" in short intervals instead of SEEK steps, and button releases as
+// "RELEASE:<command>". The host does the scaling and the long presses.
 bool encoder_raw_mode = false;
 unsigned long button_flash_until_ms = 0;
 
@@ -177,6 +178,11 @@ void handle_buttons() {
         }
       } else {
         // Button released, next press may emit again.
+        if (buttons[i].sent_for_press && encoder_raw_mode) {
+          char release[32];
+          snprintf(release, sizeof(release), "RELEASE:%s", buttons[i].event);
+          send_command(release);
+        }
         buttons[i].sent_for_press = false;
       }
     }
@@ -202,6 +208,7 @@ void send_command(const char* cmd) {
 void handle_host_command(const char* line) {
   if (strcmp(line, "MODE:RAW") == 0) {
     encoder_raw_mode = true;
+    send_command("CAPS:RAW,HOLD");  // tells the host that releases will follow
   } else if (strcmp(line, "MODE:STEP") == 0) {
     encoder_raw_mode = false;
   } else {

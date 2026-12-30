@@ -228,6 +228,7 @@ VcrHardwareController::VcrHardwareController(const QString &appRoot,
     connect(&m_pollTimer, &QTimer::timeout, this, &VcrHardwareController::pollHardware);
     m_pollTimer.start();
 
+    connect(&m_seekTimer, &QTimer::timeout, this, &VcrHardwareController::flushEncoderSeek);
     m_remoteTimer.setInterval(1000);
     connect(&m_remoteTimer, &QTimer::timeout, this, &VcrHardwareController::pollRemote);
     m_remoteTimer.start();
@@ -1835,7 +1836,8 @@ QVariantMap VcrHardwareController::getRemoteSettings() const {
         {"slow_seek_seconds", encoder.value("slow_seek_seconds", 1).toInt()},
         {"fast_seek_seconds", encoder.value("fast_seek_seconds", 10).toInt()},
         {"fast_trigger_steps", encoder.value("fast_trigger_steps", 10).toInt()},
-        {"sensitivity", encoder.value("sensitivity", 100).toInt()},
+        {"menu_sensitivity", encoder.value("menu_sensitivity", 100).toInt()},
+        {"video_sensitivity", encoder.value("video_sensitivity", 100).toInt()},
         {"direction_inverted", encoder.value("inverted", false).toBool()}
     };
 }
@@ -1867,8 +1869,8 @@ bool VcrHardwareController::setRemoteNumericSetting(const QString &key, double v
         encoder["fast_seek_seconds"] = qBound(1, qRound(value), 600);
     } else if (key == "fast_trigger_steps") {
         encoder["fast_trigger_steps"] = qBound(1, qRound(value), 100);
-    } else if (key == "sensitivity") {
-        encoder["sensitivity"] = qBound(1, qRound(value), 1000);
+    } else if (key == "menu_sensitivity" || key == "video_sensitivity") {
+        encoder[key] = qBound(10, qRound(value), 500);
     } else if (key == "direction_inverted") {
         encoder["inverted"] = qRound(value) != 0;
     } else {
@@ -2445,8 +2447,7 @@ void VcrHardwareController::connectRemote() {
         }
     } else {
         watchRemoteSocket(false);
-        if (encoderCaptured())
-            sendEncoderMode();
+        requestRawMode();
         m_remoteStatus = "Connected";
         emit remoteStatusChanged();
     }
@@ -2474,26 +2475,89 @@ void VcrHardwareController::unwatchRemoteSocket() {
     m_remoteNotifier = nullptr;
 }
 
-void VcrHardwareController::captureEncoder(QObject *owner) {
-    m_encoderOwner = owner;
-    if (owner) {
-        connect(owner, &QObject::destroyed, this, [this] {
-            if (!encoderCaptured())
-                sendEncoderMode();
-        });
-    }
-    sendEncoderMode();
-}
-
-// The remote falls back to step mode by itself when the connection drops.
-void VcrHardwareController::sendEncoderMode() {
+// Sent after every connect: the remote starts in step mode, which only knows fixed seek steps
+// and no releases. Firmware without raw mode ignores this and stays there.
+void VcrHardwareController::requestRawMode() {
 #ifdef VCR_BLUETOOTH_AVAILABLE
-    if (m_remoteSocket < 0 || m_remoteConnecting)
-        return;
-    const QByteArray command = encoderCaptured() ? "MODE:RAW\n" : "MODE:STEP\n";
+    m_remoteRaw = m_remoteHold = false;
+    m_lastRemoteRxMs = QDateTime::currentMSecsSinceEpoch();
+    const QByteArray command = "MODE:RAW\n";
     if (::send(m_remoteSocket, command.constData(), command.size(), MSG_NOSIGNAL) != command.size())
         qWarning("[vcr.remote] could not set encoder mode: %s", std::strerror(errno));
 #endif
+}
+
+void VcrHardwareController::handleEncoderTicks(int ticks) {
+    constexpr double kTicksPerStep = 100.0;
+    constexpr double kRateWindowMs = 150.0;
+    constexpr int kSeekIntervalMs = 80;      // bundle seeks, mpv cannot keep up with every report
+    constexpr qint64 kForgetMs = 1000;       // a started step expires when turning pauses
+
+    const QVariantMap encoder = m_remoteConfig.value("encoder").toMap();
+    const double steps = (encoder.value("inverted", false).toBool() ? -ticks : ticks) / kTicksPerStep;
+    const bool seeking = m_playbackQuery && m_playbackQuery();
+    if (!seeking && encoderCaptured()) {
+        m_encoderSteps = 0;
+        recordActivity();
+        emit encoderMoved(steps);
+        return;
+    }
+
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 elapsed = now - m_lastEncoderMs;
+    m_lastEncoderMs = now;
+    if (seeking != m_encoderSeeking || elapsed < 0 || elapsed > kForgetMs) {
+        m_encoderSeeking = seeking;
+        m_encoderSteps = m_encoderRate = 0;
+    }
+    m_encoderRate = m_encoderRate * std::exp(-qMax<qint64>(0, elapsed) / kRateWindowMs)
+                    + steps * 1000.0 / kRateWindowMs;
+
+    m_encoderSteps += steps * encoder.value(seeking ? "video_sensitivity" : "menu_sensitivity", 100).toInt() / 100.0;
+    // The margin keeps rounding errors in the sum from swallowing a step.
+    const int whole = static_cast<int>(m_encoderSteps + std::copysign(1e-6, m_encoderSteps));
+    if (whole == 0)
+        return;    // sensor jitter must not count as activity
+    m_encoderSteps -= whole;
+    recordActivity();
+    if (!seeking) {
+        emit encoderScrolled(whole);
+        return;
+    }
+
+    // The fast distance is per ten steps. Turning faster never seeks less than turning slowly.
+    const double slow = encoder.value("slow_seek_seconds", 1).toDouble();
+    const double fast = encoder.value("fast_seek_seconds", 10).toDouble() / 10.0;
+    const bool isFast = std::abs(m_encoderRate) >= encoder.value("fast_trigger_steps", 10).toInt();
+    m_pendingSeek += whole * (isFast ? qMax(slow, fast) : slow);
+    if (!m_seekTimer.isActive()) {
+        m_seekTimer.setInterval(kSeekIntervalMs);
+        flushEncoderSeek();
+    }
+}
+
+// Seeks at once on the first step, then at most once per interval while turning continues.
+void VcrHardwareController::flushEncoderSeek() {
+    const double seconds = m_pendingSeek;
+    m_pendingSeek = 0;
+    if (seconds == 0) {
+        m_seekTimer.stop();
+        return;
+    }
+    m_seekTimer.start();
+    emit encoderSeeked(seconds);
+}
+
+void VcrHardwareController::releaseRemoteCommand(const QString &command) {
+    const QString action = m_heldRemoteCommands.take(command);
+    if (!action.isEmpty())
+        emit actionReleased(action);
+}
+
+void VcrHardwareController::releaseAllRemoteCommands() {
+    const QStringList held = m_heldRemoteCommands.keys();
+    for (const QString &command : held)
+        releaseRemoteCommand(command);
 }
 
 void VcrHardwareController::readRemoteSocket() {
@@ -2523,8 +2587,7 @@ void VcrHardwareController::readRemoteSocket() {
         }
         m_remoteConnecting = false;
         watchRemoteSocket(false);
-        if (encoderCaptured())
-            sendEncoderMode();
+        requestRawMode();
         qInfo("[vcr.remote] connected to %s", qPrintable(m_remoteAddress));
         m_remoteStatus = "Connected";
         emit remoteStatusChanged();
@@ -2534,6 +2597,7 @@ void VcrHardwareController::readRemoteSocket() {
     const ssize_t count = ::recv(m_remoteSocket, buffer, sizeof(buffer) - 1, 0);
     if (count > 0) {
         buffer[count] = '\0';
+        m_lastRemoteRxMs = QDateTime::currentMSecsSinceEpoch();
         m_remoteRxBuffer += QString::fromUtf8(buffer);
         m_remoteRxBuffer.replace("\r", "\n");
 
@@ -2543,30 +2607,41 @@ void VcrHardwareController::readRemoteSocket() {
             m_remoteRxBuffer.remove(0, pos + 1);
             if (event.isEmpty() || event == "HEARTBEAT")
                 continue;
-            recordActivity();
             if (event.startsWith("ENC:")) {   // up to 80 per second, so not logged
                 bool ok = false;
                 const int ticks = event.mid(4).toInt(&ok);
-                if (ok && encoderCaptured()) {
-                    constexpr double kTicksPerStep = 100.0;   // firmware ENCODER_SENSITIVITY
-                    const bool inverted = m_remoteConfig.value("encoder").toMap()
-                                              .value("inverted", false).toBool();
-                    emit encoderMoved((inverted ? -ticks : ticks) / kTicksPerStep);
-                }
+                m_remoteRaw = true;
+                if (ok)
+                    handleEncoderTicks(ticks);
                 continue;
             }
             qInfo("[vcr.remote] event=%s", qPrintable(event));
+            if (event.startsWith("CAPS:")) {
+                const QStringList caps = event.mid(5).split(',');
+                m_remoteRaw = caps.contains("RAW");
+                m_remoteHold = caps.contains("HOLD");
+                continue;
+            }
+            recordActivity();
+            if (event.startsWith("RELEASE:")) {
+                releaseRemoteCommand(event.mid(8));
+                continue;
+            }
 
-            if (event.startsWith("SEEK:")) {
+            const QString command = event;
+            // In raw mode SEEK comes only from the two +10/-10 buttons, so they can be mapped.
+            const bool seekButton = m_remoteRaw && event.startsWith("SEEK:");
+            if (event.startsWith("SEEK:")
+                    && !(seekButton && m_remoteConfig.value("buttons").toMap().contains(event))) {
                 const QString sign = event.mid(5, 1);
                 bool ok = false;
                 const int received = event.mid(6).trimmed().toInt(&ok);
                 if (ok) {
                     QVariantMap encoder = m_remoteConfig.value("encoder").toMap();
                     const int slow = encoder.value("slow_seek_seconds", 1).toInt();
-                    const int fast = encoder.value("fast_seek_seconds", 10).toInt();
-                    const bool inverted = encoder.value("inverted", false).toBool();
-                    // The firmware sends 1 for slow and 10 for fast turning.
+                    const int fast = seekButton ? 10 : encoder.value("fast_seek_seconds", 10).toInt();
+                    const bool inverted = !seekButton && encoder.value("inverted", false).toBool();
+                    // Without raw mode the firmware sends 1 for slow and 10 for fast turning.
                     const bool isFast = qAbs(received) >= 10;
                     const int direction = ((sign == "-") != inverted) ? -1 : 1;
                     emit encoderTurned(direction, isFast, isFast ? fast : slow);
@@ -2585,10 +2660,14 @@ void VcrHardwareController::readRemoteSocket() {
                 if (event == "OK") event = "SELECT";
             }
             if (!event.isEmpty()) {
-                // The remote sends one command per press and never a release. Without the
-                // release, InputManager treats the button as held and auto-repeats it.
+                // InputManager treats a button as held, and repeats directions, until the
+                // release. Older firmware never sends one, so release at once there.
+                releaseRemoteCommand(command);
+                if (m_remoteHold)
+                    m_heldRemoteCommands.insert(command, event);
                 emit actionRequested(event);
-                emit actionReleased(event);
+                if (!m_remoteHold)
+                    emit actionReleased(event);
             }
         }
     } else if (count == 0) {
@@ -2611,6 +2690,7 @@ void VcrHardwareController::closeRemote() {
     m_remoteConnecting = false;
     m_remoteRxBuffer.clear();
 #endif
+    releaseAllRemoteCommands();
     m_remoteStatus = m_remoteAddress.isEmpty() ? QStringLiteral("Disconnected") : QStringLiteral("Disconnected / reconnecting");
     emit remoteStatusChanged();
 }
@@ -2633,6 +2713,11 @@ void VcrHardwareController::pollRemote() {
         }
     } else {
         readRemoteSocket();
+        // The remote sends a heartbeat every 5 s. Without one it is gone, but Bluetooth takes
+        // up to 20 s to notice; do not keep a held button active that long.
+        if (!m_heldRemoteCommands.isEmpty()
+                && QDateTime::currentMSecsSinceEpoch() - m_lastRemoteRxMs > 7000)
+            releaseAllRemoteCommands();
         // A finished scan leaves its own status text behind while the link is still up.
         if (m_remoteSocket >= 0 && !m_remoteDiscoveryRunning && m_remoteStatus != "Connected") {
             m_remoteStatus = "Connected";

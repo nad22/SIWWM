@@ -36,8 +36,9 @@ FocusScope {
             { id: "channel", label: "RFCOMM Channel", numeric: true, key: "channel", min: 1, max: 30, step: 1, num: Number(remoteSettings.channel || 1), unit: "" },
             { id: "slow", label: "Encoder Slow Seek", numeric: true, key: "slow_seek_seconds", min: 1, max: 300, step: 1, num: Number(remoteSettings.slow_seek_seconds || 1), unit: " s" },
             { id: "fast", label: "Encoder Fast Seek", numeric: true, key: "fast_seek_seconds", min: 1, max: 600, step: 5, num: Number(remoteSettings.fast_seek_seconds || 10), unit: " s" },
-            { id: "trigger", label: "Fast Trigger", numeric: true, key: "fast_trigger_steps", min: 1, max: 100, step: 1, num: Number(remoteSettings.fast_trigger_steps || 10), unit: " steps" },
-            { id: "sensitivity", label: "Encoder Sensitivity", numeric: true, key: "sensitivity", min: 1, max: 1000, step: 10, num: Number(remoteSettings.sensitivity || 100), unit: " ticks" },
+            { id: "trigger", label: "Fast Trigger", numeric: true, key: "fast_trigger_steps", min: 1, max: 100, step: 1, num: Number(remoteSettings.fast_trigger_steps || 10), unit: " steps/s" },
+            { id: "menu_sensitivity", label: "Menu Sensitivity", numeric: true, key: "menu_sensitivity", min: 10, max: 500, step: 10, num: Number(remoteSettings.menu_sensitivity || 100), unit: "%" },
+            { id: "video_sensitivity", label: "Video Sensitivity", numeric: true, key: "video_sensitivity", min: 10, max: 500, step: 10, num: Number(remoteSettings.video_sensitivity || 100), unit: "%" },
             { id: "direction", label: "Invert Encoder", toggle: true, key: "direction_inverted", num: remoteSettings.direction_inverted ? 1 : 0 }
         ]
 
@@ -53,9 +54,10 @@ FocusScope {
             })
         }
 
+        // Replacing the model moves the cursor to the top.
+        var index = remoteList.currentIndex
         rows = list
-        if (remoteList.currentIndex < 0 || remoteList.currentIndex >= rows.length)
-            remoteList.currentIndex = 0
+        remoteList.currentIndex = index >= 0 && index < rows.length ? index : 0
         remoteList.positionViewAtIndex(remoteList.currentIndex, ListView.Contain)
     }
 

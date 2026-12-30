@@ -194,7 +194,7 @@ assert.match(remoteSource,
     /Pairing, buttons, and encoder/,
     "ESP32 Remote page must cover pairing and configuration");
 assert.match(remoteSource,
-    /slow_seek_seconds[\s\S]*?fast_seek_seconds[\s\S]*?fast_trigger_steps[\s\S]*?direction_inverted/,
+    /slow_seek_seconds[\s\S]*?fast_seek_seconds[\s\S]*?fast_trigger_steps[\s\S]*?menu_sensitivity[\s\S]*?video_sensitivity[\s\S]*?direction_inverted/,
     "ESP32 Remote page must expose encoder seek configuration");
 assert.match(remoteSource,
     /deviceName[\s\S]*?remoteSettings\.address/,
@@ -259,14 +259,20 @@ assert.match(normalizedHardwareSource,
     /Agent registered[\s\S]*?"bluetoothctl", \{"pair", address\}[\s\S]*?"--agent", "NoInputNoOutput"/,
     "Bluetooth pairing must hold an agent so BlueZ stores the link key");
 assert.match(normalizedHardwareSource,
-    /never a release[\s\S]*?emit actionRequested\(event\);\s*emit actionReleased\(event\);/,
-    "Remote commands must be released so buttons do not auto-repeat");
+    /if \(m_remoteHold\)\s*m_heldRemoteCommands\.insert\(command, event\);\s*emit actionRequested\(event\);\s*if \(!m_remoteHold\)\s*emit actionReleased\(event\);/,
+    "Remote commands without a reported release must be released at once so buttons do not auto-repeat");
 assert.match(normalizedHardwareSource,
     /QSocketNotifier::activated,\s*this, &VcrHardwareController::readRemoteSocket/,
     "Remote input must be delivered on arrival, not by the one-second poll");
 assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "main.cpp"), "utf8"),
     /encoderTurned[\s\S]*?playbackActive\(\)[\s\S]*?seekStep\(direction \* seconds\)[\s\S]*?inputManager\.scroll\(/,
     "Encoder must seek during playback and scroll lists otherwise");
+assert.match(normalizedHardwareSource,
+    /void VcrHardwareController::closeRemote\(\) \{[\s\S]*?releaseAllRemoteCommands\(\);[\s\S]*?\n\}/,
+    "A lost connection must release held remote buttons");
+assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "main.cpp"), "utf8"),
+    /actionReleased,\s*&mpvController[\s\S]*?"FF"[\s\S]*?"RW"[\s\S]*?releaseShuttleButton\(\)/,
+    "Letting go of a held FF or RW button must resume playback");
 assert.match(fs.readFileSync(path.join(__dirname, "..", "src", "main.cpp"), "utf8"),
     /playbackActive\(\)\)\s*mpvController\.sendKey\("PLAYPAUSE"\);\s*else if \(!mpvController\.replayStoppedTape\(\)\)[\s\S]*?triggerAction\("SELECT"\)/,
     "Play must toggle pause, replay a stopped tape, or start the highlighted item");

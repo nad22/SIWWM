@@ -10,9 +10,11 @@ FocusScope {
     property var navParams: ({})
     property var navListState: navParams.navListState || ({})
 
-    // Add a game: one row here plus its view in this folder.
+    // Add a game: one row here plus its view in this folder, built on GameBase.qml.
     readonly property var games: [
-        { name: "Pong", view: "Pong.qml" }
+        { name: "Pong", view: "Pong.qml" },
+        { name: "Tape Breaker", view: "TapeBreaker.qml" },
+        { name: "Static Storm", view: "StaticStorm.qml" }
     ]
 
     focus: true

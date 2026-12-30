@@ -309,9 +309,24 @@ int main(int argc, char *argv[]) {
 
     QObject::connect(&vcrHardware, &VcrHardwareController::actionReleased,
                      &inputManager, &InputManager::triggerActionReleased);
+    QObject::connect(&vcrHardware, &VcrHardwareController::actionReleased,
+                     &mpvController, [&mpvController](const QString &action) {
+                         static const QStringList spoolActions = {"FF", "FAST_FORWARD", "FORWARD",
+                                                                  "RW", "REWIND", "FAST_REWIND"};
+                         if (spoolActions.contains(action.trimmed().toUpper()))
+                             mpvController.releaseShuttleButton();
+                     });
 
     // The remote's encoder seeks during playback, drives a view that captured it (games),
     // and scrolls lists everywhere else.
+    vcrHardware.setPlaybackQuery([&mpvController] { return mpvController.playbackActive(); });
+    QObject::connect(&vcrHardware, &VcrHardwareController::encoderScrolled,
+                     &inputManager, &InputManager::scroll);
+    QObject::connect(&vcrHardware, &VcrHardwareController::encoderSeeked,
+                     &mpvController, [&mpvController](double seconds) {
+                         if (mpvController.playbackActive())
+                             mpvController.seekStep(seconds);
+                     });
     QObject::connect(&vcrHardware, &VcrHardwareController::encoderTurned,
                      &mpvController, [&inputManager, &mpvController, &vcrHardware](int direction, bool fast, int seconds) {
                          if (mpvController.playbackActive())

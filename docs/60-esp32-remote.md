@@ -68,16 +68,19 @@ CHAPTER_PREV
 
 Commands are CRLF-terminated. SIWWM maps supported commands through `VcrHardwareController` and `InputManager`.
 
-## Encoder Raw Mode
+## Raw Mode
 
-A view that captures the encoder (Pong) switches the remote with a line sent to it:
+After every connect, SIWWM asks the remote for raw mode. In it, SIWWM does the scaling and the long presses:
 
 ```text
-MODE:RAW     report encoder ticks since the last report as ENC:<n>, every 12 ms
-MODE:STEP    back to SEEK commands; also the default after every connect
+SIWWM -> remote    MODE:RAW            switch raw mode on
+SIWWM -> remote    MODE:STEP           back to SEEK commands; also the default after every connect
+remote -> SIWWM    CAPS:RAW,HOLD       answer to MODE:RAW
+remote -> SIWWM    ENC:<n>             encoder ticks since the last report, every 12 ms
+remote -> SIWWM    RELEASE:<command>   a button was let go
 ```
 
-Older firmware ignores these lines.
+Firmware from before SIWWM v1.0.122 does not report releases, and firmware from before v1.0.121 ignores `MODE:RAW`. Such remotes keep working, but without long presses and, without raw mode, without the menu and video sensitivity. Flash the current firmware to get them.
 
 ## Firmware Build
 
@@ -96,9 +99,9 @@ Pins, debounce, and encoder values are set in `firmware/esp32-remote/include/con
 
 | Constant | Meaning |
 | --- | --- |
-| `ENCODER_SENSITIVITY` | encoder ticks per step (SIWWM assumes 100 in raw mode) |
-| `ENCODER_FAST_TRIGGER_STEPS` | pending steps that trigger a fast `SEEK:10` |
-| `ENCODER_MIN_EVENT_MS` | minimum time between `SEEK` commands |
+| `ENCODER_SENSITIVITY` | encoder ticks per step in step mode (raw mode always counts 100) |
+| `ENCODER_FAST_TRIGGER_STEPS` | pending steps that trigger a fast `SEEK:10` in step mode |
+| `ENCODER_MIN_EVENT_MS` | minimum time between `SEEK` commands in step mode |
 | `ENCODER_RAW_INTERVAL_MS` | time between `ENC` reports in raw mode |
 | `DEBOUNCE_MS` | button debounce time |
 
@@ -130,11 +133,45 @@ bluetoothctl info <MAC_ADDRESS>
 
 ## Rotary Encoder
 
-- During playback, the encoder seeks by the configured slow or fast distance.
-- In **Games > Pong**, it moves the paddle. OK serves and pauses, Back quits to the main menu. **Settings > Games > Paddle Sensitivity** sets how far it moves per step. Linear, low-lag control needs remote firmware with raw mode (see above); older firmware moves the paddle in steps.
-- Everywhere else, it scrolls the current list: one row per step, three rows when turned fast.
+- During playback, the encoder seeks. **Encoder Slow Seek** is the distance per step. Turning faster than **Fast Trigger** steps per second uses **Encoder Fast Seek**, which is the distance per ten steps.
+- In **Games**, it moves the paddle. **Settings > Games > Paddle Sensitivity** sets how far it moves per step.
+- Everywhere else, it scrolls the current list, one row per step.
 
-The firmware sends the same `SEEK:+10` / `SEEK:-10` commands for fast turning and for the two seek buttons, so those buttons follow the same rules, including **Invert Encoder**.
+One turn has about 24 steps. **Menu Sensitivity** and **Video Sensitivity** scale the number of steps: at 200 % half a turn does what a full turn does at 100 %.
+
+The +10 and -10 buttons always seek 10 seconds, or scroll three rows in a list. They can be mapped like any other button. With firmware that has no raw mode they send the same command as fast turning and follow its settings, including **Invert Encoder**.
+
+## Long Press
+
+- **FF / RW, short press:** spool until Play is pressed. Each further press goes to the next speed.
+- **FF / RW, held for half a second or longer:** spool only while the button is held, then play.
+- **Up / Down / Left / Right, held:** repeat in lists, glide in games.
+- **OK, held:** keeps firing in Static Storm.
+
+FF and RW on the front panel work the same way.
+
+## Games
+
+| Game | OK | Up / Down |
+| --- | --- | --- |
+| Pong | serve, pause | move the paddle |
+| Tape Breaker | start the ball, pause | pause |
+| Static Storm | start, fire | pause |
+
+Left / Right steer in Tape Breaker and Static Storm. Back quits to the main menu.
+
+**Tape Breaker:** clear all blocks. A block takes one to three hits, shown by its color. Some drop a power-up to catch with the paddle:
+
+| Label | Effect |
+| --- | --- |
+| LP | wide paddle for 18 s |
+| SLO | slow ball for 12 s |
+| DUB | two more balls |
+| HEAD | ball cuts through blocks for 7 s |
+| TAB | floor that saves one ball |
+| EXT | extra tape (life) |
+
+**Static Storm:** shoot the interference before it reaches the bottom. A hit costs 25 % of the signal, interference that gets through costs 10 %, and a cleared wave restores 15 %. The game ends without a signal.
 
 ## SIWWM Configuration Menu
 
@@ -144,7 +181,8 @@ Open **Settings > ESP32 Remote** to:
 - pair, connect, disconnect, or forget the remote
 - map firmware commands to SIWWM actions
 - set slow and fast encoder seek distances
-- set the fast-trigger step count and encoder tick sensitivity (saved, but not applied yet: the firmware uses the values from `config.h`)
+- set the turning speed from which the fast distance applies
+- set the encoder sensitivity for menus and for video
 - invert the encoder direction
 
 Settings are saved in `config/vcr-hardware.json`. Mapping `NONE` disables the selected firmware command.
@@ -170,5 +208,6 @@ The `remote` section is:
 - See what the remote sends: `pio device monitor -b 115200` prints `[TX] <command>` for every button
 - No commands: verify CRLF, pairing, channel, and SIWWM Bluetooth support
 - Reversed encoder: toggle **Invert Encoder** in the menu
-- Repeated encoder events: adjust sensitivity and minimum event spacing
+- Encoder moves too far or not far enough: adjust Menu Sensitivity or Video Sensitivity
+- Holding a button has no effect: flash the current remote firmware
 - Repeated button events: verify debounce and ground wiring

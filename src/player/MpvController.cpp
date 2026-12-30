@@ -594,7 +594,7 @@ void MpvController::seekRelative(double seconds) {
     sendCommand({"seek", seconds, "relative"});
 }
 
-void MpvController::seekStep(int seconds) {
+void MpvController::seekStep(double seconds) {
     // Keyframes can be several seconds apart, so short steps need an exact seek to move at all.
     sendCommand({"seek", seconds, qAbs(seconds) < 10 ? "relative+exact" : "relative"});
     sendCommand({"script-message", "240mp-osd-menu-show"});
@@ -621,6 +621,7 @@ void MpvController::showVcrStatus(const QString &text) {
 void MpvController::shuttle(int direction, double baseSpeed, double stepSpeed) {
     if (m_ipc->state() != QLocalSocket::ConnectedState)
         return;
+    m_shuttlePress.start();
     if (m_shuttleDir == direction) {
         m_shuttleSpeed += stepSpeed;
     } else {
@@ -659,6 +660,13 @@ void MpvController::stopShuttle() {
     emit shuttleChanged(0);
     sendCommand({"set_property", "pause", false});
     sendCommand({"script-message", "240mp-transport", "PLAY", "0"});
+}
+
+void MpvController::releaseShuttleButton() {
+    constexpr qint64 kLongPressMs = 500;
+    if (m_shuttlePress.isValid() && m_shuttlePress.elapsed() >= kLongPressMs)
+        stopShuttle();
+    m_shuttlePress.invalidate();
 }
 
 void MpvController::sendKey(const QString &key) {
