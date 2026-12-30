@@ -97,6 +97,7 @@ void AppCore::scan_for_modules() {
     QJsonObject modulesConfig = config["modules"].toObject();
 
     QVariantList displayData;
+    QVariantList lastRows;
     for (const auto &m : m_modules) {
         // Respect "enabled" setting; fall back to manifest default, then true
         if (!isModuleEnabled(m, modulesConfig)) {
@@ -111,6 +112,8 @@ void AppCore::scan_for_modules() {
         if (m.id == "com.240mp.tv") {
             const int tvIndex = qMin(2, displayData.size());
             displayData.insert(tvIndex, entry);
+        } else if (m.id == "com.240mp.games") {
+            lastRows.append(entry);     // below everything else
         } else {
             displayData.append(entry);
         }
@@ -146,6 +149,7 @@ void AppCore::scan_for_modules() {
         }
     }
 
+    displayData += lastRows;
     emit modulesLoaded(displayData);
 }
 
