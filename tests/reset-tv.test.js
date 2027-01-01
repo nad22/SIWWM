@@ -115,20 +115,18 @@ const hardwareSource = fs.readFileSync(path.join(__dirname, "..", "src", "hardwa
 const normalizedHardwareSource = hardwareSource.replace(/\r\n/g, "\n");
 const mainSource = fs.readFileSync(path.join(__dirname, "..", "src", "main.cpp"), "utf8");
 
-assert.equal(hardwareSource.includes('drawText(1, 0, "TV - ORF 1")'), false,
-    "TV mode must not draw TV - ORF 1");
 assert.match(hardwareSource,
     /if \(!m_tvMode && \(m_tapeLoaded \|\| m_loadEndstopActive\)\)\s*drawCassette/,
     "cassette icon must be shown for endstop or local tape only");
 assert.doesNotMatch(hardwareSource,
     /m_servoSequence == ServoSequence::Load\)[\s\S]*?status = "LOAD"/,
     "OLED must not display LOAD as the active center status");
+assert.match(mainSource,
+    /isTvMode\(\)\) \{[\s\S]*?clearTapeLoaded\(\);[\s\S]*?\} else \{\s*vcrHardware\.setTapeLoaded\(name\)/,
+    "television must not count as a loaded tape");
 assert.match(hardwareSource,
-    /name\.compare\(QStringLiteral\("TV - ORF 1"\), Qt::CaseInsensitive\)/,
-    "temporary TV tape name must be recognized");
-assert.match(hardwareSource,
-    /if \(m_tvMode\)\s*status = "TV - ORF 1";/,
-    "TV mode must show TV - ORF 1 in the center status row");
+    /if \(m_tvMode\)\s*status = m_tvChannel/,
+    "TV mode must show the channel in the center status row");
 assert.match(hardwareSource,
     /if \(showClock && m_trackingUntilMs <= now\)/,
     "weekday must remain visible in TV mode");
@@ -177,8 +175,8 @@ assert.doesNotMatch(normalizedPlayerSource,
     /emit tvTransitionStarted\(\)|tvPlaybackStarted/,
     "TV mode must not emit process-transition signals");
 assert.match(tvRootSource,
-    /function playPlaylist\(\)[\s\S]*?mpvController\.loadAndPlay\([\s\S]*?, true,[\s\S]*?, true,[\s\S]*extraUrls\)/,
-    "TV mode must launch one looped and shuffled mpv playlist");
+    /mpvController\.loadAndPlay\("",[^)]*"tv"\)\s*tvBackend\.startSimulator\(mpvController\.socketPath\(\)\)/,
+    "TV mode must launch one idle mpv and hand it to the simulator");
 assert.doesNotMatch(tvRootSource,
     /transitionTimer|playNext\(\)/,
     "TV mode must not relaunch mpv or use a transition timer for clip EOF");

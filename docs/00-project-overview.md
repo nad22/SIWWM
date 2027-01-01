@@ -26,7 +26,7 @@ mpv + DRM/VT display handoff
 
 - **Module browser:** 240-MP modules are discovered from `modules/*/manifest.json`.
 - **Media playback:** SIWWM hands the display and playback process to mpv.
-- **TV mode:** SIWWM selects local TV clips sequentially and keeps one mpv handoff across EOF.
+- **TV mode:** the TV simulator plays live channels with a programme guide, built from the TV folder, Jellyfin, or Plex.
 - **Load/eject:** GPIO and PWM hardware sequences operate the cassette mechanism.
 - **Standby/shutdown:** GPIO11 requests shutdown and GPIO4 releases the hardware latch after power-off.
 

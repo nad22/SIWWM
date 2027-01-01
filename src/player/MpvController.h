@@ -27,9 +27,11 @@ public:
     int duration()    const { return m_duration;    }
     int playlistPos() const { return m_playlistPos; }
     Q_INVOKABLE bool isTvMode() const { return m_tvMode; }
+    Q_INVOKABLE QString socketPath() const { return m_socketPath; }
     bool isPaused() const { return m_paused; }
     bool isDvdMenuMode() const { return m_dvdMenuMode; }
 
+    // oscMode "tv" starts mpv idle, without a url: the TV simulator then decides what plays.
     Q_INVOKABLE void loadAndPlay(const QString &url, float startSeconds,
                                   int audioTrack, int subTrack,
                                   const QStringList &subFiles = {},
@@ -113,6 +115,8 @@ signals:
     // module owns the change.
     void audioCycleRequested();
     void tapeLoadedChanged(const QString &url, const QString &name);
+    // The TV simulator changed the channel or a new programme began.
+    void tvChannelChanged(int number, const QString &name, const QString &programme);
     void shuttleChanged(int direction);
     // Emitted before mpv starts, so others can free the sound card.
     void playbackStarting();
@@ -185,7 +189,6 @@ private:
     bool          m_headlessMode = false;
     bool          m_tvMode = false;
     bool          m_dvdMenuMode = false;
-    bool          m_tvRandomStartApplied = false;
     int           m_displayIndex = 0;   // see setTargetDisplay()
     QString       m_displayScreenName;
     int           m_previousVt   = -1;

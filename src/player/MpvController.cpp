@@ -14,7 +14,6 @@
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QDateTime>
-#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QDebug>
 #include <cmath>
@@ -123,7 +122,6 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
     emit playbackStarting();
     m_tvMode = oscMode == QStringLiteral("tv");
     m_dvdMenuMode = url.startsWith(QStringLiteral("dvd://"), Qt::CaseInsensitive);
-    m_tvRandomStartApplied = false;
     m_tapeLaunch = TapeLaunch{
         url, audioTrack, subTrack, subFiles, subLangs, loop, playlistStart,
         transcodeOffsetSec, plexToken, muteAudio, oscMode, shuffle, subTitles,
@@ -156,7 +154,7 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
             tapeName = QFileInfo(tapeName).completeBaseName();
     }
     if (m_tvMode)
-        tapeName = QStringLiteral("TV - ORF 1");
+        tapeName = QStringLiteral("TV");
     emit tapeLoadedChanged(url, tapeName);
 
     if (m_process) {
@@ -217,17 +215,26 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
     }
 
     QStringList args;
-    args << url;
+    if (m_tvMode)
+        args << "--idle=yes" << "--force-window=yes";
+    else
+        args << url;
     // Additional playlist entries, straight after the primary url — mpv builds its
     // playlist from every non-option argument. These must be absolute paths or URLs
     // (so they can't be mistaken for flags); pass mpv options via extraArgs instead.
     args << extraUrls;
     args << QString("--input-ipc-server=%1").arg(m_socketPath)
-         << QString("--log-file=%1").arg(m_logFilePath)
-         << (hasOscScript ? "--osc=no" : "--osc=yes")
+         << (hasOscScript || m_tvMode ? "--osc=no" : "--osc=yes")
          << "--osd-level=0";
+    // TV runs for hours and /tmp may be RAM: no debug log file and no status line
+    // there. Warnings and errors still reach the journal through stdout/stderr.
+    if (m_tvMode)
+        args << "--term-status-msg=";
+    else
+        args << QString("--log-file=%1").arg(m_logFilePath);
 
-    if (hasOscScript)
+    // The TV simulator draws its own banner and guide and binds the keys.
+    if (hasOscScript && !m_tvMode)
         args << QString("--script=%1").arg(oscScript);
 
     // Media-key handling + themed volume bar — loaded for every mode so HID
@@ -243,7 +250,7 @@ void MpvController::loadAndPlay(const QString &url, float startSeconds,
     if (m_appCore) {
         const int n = m_appCore->get_setting(QString(), "screensaver_timeout").toString().toInt();
         const QString ssScript = m_appRoot + "/scripts/mpv-screensaver.lua";
-        if (n > 0 && QFile::exists(ssScript)) {
+        if (n > 0 && !m_tvMode && QFile::exists(ssScript)) {
             screensaverTimeout = n;
             args << QString("--script=%1").arg(ssScript);
         }
@@ -728,6 +735,8 @@ void MpvController::onIpcReadyRead() {
                         emit audioCycleRequested();
                     else if (msg == "shuttle-ended")
                         endShuttle();
+                    else if (msg == "tvsim-channel" && args.size() == 4)
+                        emit tvChannelChanged(args[1].toString().toInt(), args[2].toString(), args[3].toString());
                 }
             }
             continue;
@@ -757,14 +766,6 @@ void MpvController::onIpcReadyRead() {
         } else if (name == "duration") {
             m_duration = int(val * 1000.0);
             emit durationChanged(m_duration);
-            if (m_tvMode && !m_tvRandomStartApplied && m_duration > 5 * 60 * 1000) {
-                m_tvRandomStartApplied = true;
-                const double latestStartMs = m_duration - 60000.0;
-                const int randomStartMs = qRound(QRandomGenerator::global()->generateDouble() * latestStartMs);
-                qInfo("[MpvController] TV random start duration_ms=%d position_ms=%d",
-                      m_duration, randomStartMs);
-                seekTo(randomStartMs);
-            }
         } else if (name == "playlist-pos") {
             m_playlistPos = int(val);
             emit playlistPosChanged(m_playlistPos);

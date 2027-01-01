@@ -119,6 +119,12 @@ if(APPLE AND NOT DEFINED ENV{CI})
 endif()
 
 # ── Install rules ──────────────────────────────────────────────────────────────
+# The TV simulator is a program of its own under GPL-2.0, so its licence ships with it.
+set(TV_SIMULATOR_DOCS
+    "${CMAKE_SOURCE_DIR}/third_party/tv-simulator/LICENSE"
+    "${CMAKE_SOURCE_DIR}/third_party/tv-simulator/NOTICE.md"
+    "${CMAKE_SOURCE_DIR}/third_party/tv-simulator/SIWWM.md")
+
 if(APPLE)
     install(TARGETS 240mp BUNDLE DESTINATION . COMPONENT Runtime)
 
@@ -134,6 +140,14 @@ if(APPLE)
         "${CMAKE_SOURCE_DIR}/assets"
         "${CMAKE_SOURCE_DIR}/scripts"
         DESTINATION "240mp.app/Contents/Resources"
+        COMPONENT Runtime)
+
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/third_party/tv-simulator/tvsim"
+        DESTINATION "240mp.app/Contents/Resources/third_party/tv-simulator"
+        COMPONENT Runtime
+        PATTERN "__pycache__" EXCLUDE)
+    install(FILES ${TV_SIMULATOR_DOCS}
+        DESTINATION "240mp.app/Contents/Resources/third_party/tv-simulator"
         COMPONENT Runtime)
 
     # Icon lives under packaging/macos (not assets/) so it ships alongside the
@@ -162,6 +176,14 @@ else()
         "${CMAKE_SOURCE_DIR}/scripts"
         "${CMAKE_SOURCE_DIR}/config"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/240mp"
+        COMPONENT Runtime)
+
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/third_party/tv-simulator/tvsim"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/240mp/third_party/tv-simulator"
+        COMPONENT Runtime
+        PATTERN "__pycache__" EXCLUDE)
+    install(FILES ${TV_SIMULATOR_DOCS}
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/240mp/third_party/tv-simulator"
         COMPONENT Runtime)
 endif()
 

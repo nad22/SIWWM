@@ -64,6 +64,7 @@ public:
                                       bool showTracking = true,
                                       bool tvMode = false);
     Q_INVOKABLE void setTapeLoaded(const QString &name);
+    void setTvChannel(const QString &text);
     Q_INVOKABLE void clearTapeLoaded();
     Q_INVOKABLE void playEffect(const QString &event);
     void setShuttleDirection(int direction);
@@ -228,6 +229,7 @@ private:
     bool m_playbackPaused = false;
     int m_shuttleDirection = 0;
     QString m_tapeLoadedName;
+    QString m_tvChannel;
     qint64 m_lastDisplayActivityMs = 0;
     qint64 m_trackingUntilMs = 0;
     qint64 m_nextPixelShiftMs = 0;

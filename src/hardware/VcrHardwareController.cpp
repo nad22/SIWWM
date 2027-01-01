@@ -1139,7 +1139,7 @@ void VcrHardwareController::renderDisplay() {
 
     QString status;
     if (m_tvMode)
-        status = "TV - ORF 1";
+        status = m_tvChannel.isEmpty() ? QStringLiteral("TV") : m_tvChannel;
     else
         status = m_tapeLoadedName.isEmpty() ? "NO TAPE LOADED" : m_tapeLoadedName;
     // 30 characters fill the row and survive the 4 px pixel shift on both sides.
@@ -1268,15 +1268,16 @@ void VcrHardwareController::setPlaybackState(const QString &state,
 }
 
 void VcrHardwareController::setTapeLoaded(const QString &name) {
-    if (name.compare(QStringLiteral("TV - ORF 1"), Qt::CaseInsensitive) == 0) {
-        m_tapeLoaded = false;
-        m_tapeLoadedName.clear();
-    } else {
-        m_tapeLoaded = true;
-        m_tapeLoadedName = name;
-    }
+    m_tapeLoaded = true;
+    m_tapeLoadedName = name;
     emit stateChanged();
     if (!m_tvMode)
+        renderDisplay();
+}
+
+void VcrHardwareController::setTvChannel(const QString &text) {
+    m_tvChannel = text;
+    if (m_tvMode)
         renderDisplay();
 }
 

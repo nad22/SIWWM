@@ -56,6 +56,7 @@ sudo apt-get install -y \
     i2c-tools \
     gpiod \
     alsa-utils \
+    python3 \
     mpv
 
 # The service user cannot write /dev/rfkill; systemd-rfkill keeps this across reboots.

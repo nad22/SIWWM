@@ -212,7 +212,7 @@ int main(int argc, char *argv[]) {
     JellyfinBackend     jellyfinBackend(appRoot, dataRoot);
     EmbyBackend         embyBackend(appRoot, dataRoot);
     AmbientModeBackend  ambientMode(dataRoot);
-    TvBackend           tvBackend(dataRoot);
+    TvBackend           tvBackend(appRoot, dataRoot);
     YouTubeBackend      youtubeBackend(appRoot, dataRoot);
     WeatherBackend      weatherBackend(appRoot, dataRoot);
     DisplayHandoff      displayHandoff;
@@ -262,9 +262,17 @@ int main(int argc, char *argv[]) {
 
     QObject::connect(&mpvController, &MpvController::tapeLoadedChanged,
                      &vcrHardware, [&vcrHardware, &mpvController](const QString &, const QString &name) {
-                         if (mpvController.isTvMode())
+                         if (mpvController.isTvMode()) {
+                             vcrHardware.setTvChannel({});
                              vcrHardware.setPlaybackState("PLAY", 0, 0, QStringLiteral("SIWWM"), false, true);
-                         vcrHardware.setTapeLoaded(name);
+                             vcrHardware.clearTapeLoaded();   // television is not a tape
+                         } else {
+                             vcrHardware.setTapeLoaded(name);
+                         }
+                     });
+    QObject::connect(&mpvController, &MpvController::tvChannelChanged,
+                     &vcrHardware, [&vcrHardware](int number, const QString &name, const QString &) {
+                         vcrHardware.setTvChannel(QStringLiteral("TV %1 - %2").arg(number).arg(name));
                      });
 
     QObject::connect(&mpvController, &MpvController::shuttleChanged,
@@ -323,29 +331,53 @@ int main(int argc, char *argv[]) {
     // and scrolls lists everywhere else.
     QObject::connect(&mpvController, &MpvController::playbackStarting,
                      &vcrHardware, &VcrHardwareController::suspendGameSound);
-    vcrHardware.setPlaybackQuery([&mpvController] { return mpvController.playbackActive(); });
+    // In TV mode it changes the channel, which is scrolling rather than seeking.
+    const auto watchingTv = [&mpvController] { return mpvController.playbackActive() && mpvController.isTvMode(); };
+    const auto scrollTv = [&mpvController](int steps) {
+        for (int i = qAbs(steps); i > 0; --i)
+            mpvController.sendKey(steps > 0 ? "WHEEL_UP" : "WHEEL_DOWN");
+    };
+    vcrHardware.setPlaybackQuery([&mpvController, watchingTv] { return mpvController.playbackActive() && !watchingTv(); });
     QObject::connect(&vcrHardware, &VcrHardwareController::encoderScrolled,
-                     &inputManager, &InputManager::scroll);
+                     &inputManager, [&inputManager, watchingTv, scrollTv](int steps) {
+                         if (watchingTv())
+                             scrollTv(steps);
+                         else
+                             inputManager.scroll(steps);
+                     });
     QObject::connect(&vcrHardware, &VcrHardwareController::encoderSeeked,
                      &mpvController, [&mpvController](double seconds) {
                          if (mpvController.playbackActive())
                              mpvController.seekStep(seconds);
                      });
     QObject::connect(&vcrHardware, &VcrHardwareController::encoderTurned,
-                     &mpvController, [&inputManager, &mpvController, &vcrHardware](int direction, bool fast, int seconds) {
-                         if (mpvController.playbackActive())
+                     &mpvController, [&inputManager, &mpvController, &vcrHardware, watchingTv, scrollTv](int direction, bool fast, int seconds) {
+                         if (watchingTv())
+                             scrollTv(direction);
+                         else if (mpvController.playbackActive())
                              mpvController.seekStep(direction * seconds);
                          else if (!vcrHardware.encoderCaptured())
                              inputManager.scroll(direction * (fast ? 3 : 1));
                      });
 
     QObject::connect(&vcrHardware, &VcrHardwareController::actionRequested,
-                     &mpvController, [&inputManager, &mpvController, &appCore, &vcrHardware](const QString &action) {
+                     &mpvController, [&inputManager, &mpvController, &appCore, &vcrHardware, watchingTv](const QString &action) {
                          const QString event = action.trimmed().toUpper();
                          qInfo("[vcr.input] action=%s servos=%d",
                              qPrintable(event), vcrHardware.servosAvailable() ? 1 : 0);
                          if (event == "RESET")
                              return;
+                         // Television cannot be paused or spooled: these buttons work the TV set instead.
+                         static const QHash<QString, QString> tvKeys = {
+                             {"NEXT", "NEXT"}, {"PREV", "PREV"},
+                             {"PLAY", "PLAYPAUSE"}, {"PLAY_PAUSE", "PLAYPAUSE"}, {"PLAYPAUSE", "PLAYPAUSE"}, {"PAUSE", "PLAYPAUSE"},
+                             {"FF", "FORWARD"}, {"FAST_FORWARD", "FORWARD"}, {"FORWARD", "FORWARD"},
+                             {"RW", "REWIND"}, {"REWIND", "REWIND"}, {"FAST_REWIND", "REWIND"},
+                         };
+                         if (watchingTv() && tvKeys.contains(event)) {
+                             mpvController.sendKey(tvKeys.value(event));
+                             return;
+                         }
                          const auto skipSeconds = [&appCore](const char *key, double fallback) {
                              const double s = appCore.get_setting(QString(), key).toString().toDouble();
                              return s > 0 ? s : fallback;

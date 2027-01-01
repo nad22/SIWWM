@@ -17,6 +17,7 @@ See `config/vcr-hardware.json` for the Raspberry Pi hardware mapping. Hardware a
 | [Wiring and Commissioning](docs/50-wiring.md) | Pin wiring, latch schematic, firmware block, and acceptance tests |
 | [Raspberry Pi Installation](docs/30-installation.md) | OS setup, installer, hardware verification, updates, and troubleshooting |
 | [ESP32 Remote](docs/60-esp32-remote.md) | Parts, wiring, firmware build, Bluetooth pairing, commands, and debugging |
+| [TV Mode](docs/70-tv-simulator.md) | Channels, programme guide, ads, keys, and the channel editor |
 | [End-User Installation](INSTALL.md) | Full Raspberry Pi, macOS, and Linux installation instructions |
 | [240-MP Architecture](ARCHITECTURE.md) | Upstream module, navigation, backend, and mpv architecture |
 | [Building](BUILDING.md) | Development builds and release workflow |
@@ -190,6 +191,7 @@ Watch on YouTube: https://youtu.be/r-gylGDoELY
 - The `Unifont` font (used as a fallback for characters that VCR OSD Mono does not cover) is GNU Unifont by Roman Czyborra, Paul Hardy, et al., licensed under the SIL Open Font License v1.1. https://unifoundry.com/unifont/ — license text: [assets/fonts/LICENSE-unifont.txt](assets/fonts/LICENSE-unifont.txt)
 - Because this is a hobby project (and a fairly niche use case), I am using [Claude Code](https://www.anthropic.com/product/claude-code) to build a large part of the backend C++ code and structure the modules.  If you have concerns with that, I am glad to talk through it.  Also, please feel free to fork this repo, update any aspects and tailor things to your own use case; that's why the source is fully open and available.
 - Thank you to Plex, Jellyfin, Emby and Open-Meteo for providing open and free apis to enable building modules for each.
+- TV mode is a port of [MiSTer TV Simulator](https://github.com/killer1500nw/MiSTer-TV-Simulator) by killer1500nw.
 - Thank you to [the MPV team](https://mpv.io/) for a simple, extensible and cross platform media player
 - And thank you to the [Raspberry Pi Foundation](https://www.raspberrypi.org/) for helping me fill a drawer with SBCs to tinker with and inspire fun ideas like this project ❤️
 
@@ -198,3 +200,5 @@ Watch on YouTube: https://youtu.be/r-gylGDoELY
 This project is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE) for the full text.
 
 You are free to use, study, and modify this code. If you distribute a modified version, you must also distribute it under GPL-3.0 and make the source available.
+
+The TV simulator in [third_party/tv-simulator](third_party/tv-simulator/) is a separate program under the GNU General Public License v2.0. See its [LICENSE](third_party/tv-simulator/LICENSE) and [SIWWM.md](third_party/tv-simulator/SIWWM.md).

@@ -56,9 +56,13 @@ On a Pi 4 or older the levels are read from the GPIO registers (`/dev/gpiomem`).
 
 ## Display Handoff
 
-On a headless Raspberry Pi session, `MpvController` switches the VT, drops DRM master, and hands the display to mpv. During TV mode it preserves the handoff across EOF and a new clip to avoid unnecessary Qt/KMS restoration.
+On a headless Raspberry Pi session, `MpvController` switches the VT, drops DRM master, and hands the display to mpv.
 
-The app-level TV transition state keeps the UI covered while a TV clip changes. It is cleared only when navigation explicitly leaves TV mode.
+## TV Mode
+
+`TvBackend` runs the [TV simulator](70-tv-simulator.md) from `third_party/tv-simulator`. `MpvController` starts one idle mpv that stays open until TV mode ends. `TvBackend` then starts `python3 -m tvsim.player.mpv_tv` with mpv's IPC socket. The simulator tells mpv what to play, draws the banner and the guide as mpv overlays, and binds the keys. It reports the channel with `script-message tvsim-channel`, which reaches the OLED through `MpvController::tvChannelChanged`.
+
+The simulator is GPL-2.0 only and SIWWM is GPL-3.0, so it must stay a separate process. Do not copy its code into `src/` or `modules/`, and do not link the two.
 
 ## Servo Safety
 
