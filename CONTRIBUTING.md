@@ -1,22 +1,14 @@
-# Contributing to 240-MP
+# Contributing
 
-Thank you for considering contributing to 240-MP!  I originally built this as a personal project for watching video content on a CRT but I'm also stoked to see what ideas you might want to add.  So with that in mind I'll try to make contributing to this project as easy and transparent as possible.  If you have any questions on the below please create a post in [Discussions > Q&A](https://github.com/anthonycaccese/240-MP/discussions/categories/q-a).
+Thank you for your interest! Corrections to the documentation, photos of your own build, and reports about other hardware are as welcome as code.
 
-## Non-code contributions
+**SIWWM or 240-MP?** The menus and most modules come from [240-MP](https://github.com/anthonycaccese/240-MP), and TV mode comes from [MiSTer TV Simulator](https://github.com/killer1500nw/MiSTer-TV-Simulator). A change that is useful there without the VCR hardware is best offered there first, so that everyone gets it. Please do not report SIWWM problems to those projects unless they also happen in the original.
 
-The most useful community contributions are often not code, items like the following are super helpful...
+## Getting Started
 
-- Documentation improvements where a step was unclear
-- Hardware validation reports for different Pi models and CRT outputs
-- Logs from failures along with step by step ways to replicate
-- Photos or screenshots of working setups
-
-## Getting started
-
-1. **Set up an environment** — follow [BUILDING.md](BUILDING.md) to build and run on macOS (ARM) or Raspberry Pi OS.
-2. **Understand the codebase** — read [ARCHITECTURE.md](ARCHITECTURE.md). It's the technical reference for how the shell, modules, and views fit together.
-3. **Discuss first if it's big** — for anything beyond a small fix, a quick post in [Discussions > Q&A](https://github.com/anthonycaccese/240-MP/discussions/categories/q-a) can help make sure it fits the project's direction before you invest time.
-4. **Branch and open a PR** — fork, work on a branch, and open a pull request against `main` with a clear description (see the [AI use](#note-on-ai-use) note below for what to disclose).
+1. Build SIWWM: see [Building](BUILDING.md).
+2. Read the [Software Overview](docs/20-software-architecture.md) for the VCR parts and [Architecture](ARCHITECTURE.md) for modules and views.
+3. Fork the repository, work on a branch, and open a pull request against `main`. For larger changes, open a draft pull request early to discuss the idea.
 
 ## Submitting code
 
@@ -24,13 +16,13 @@ The most useful community contributions are often not code, items like the follo
 
 1. **Baseline on remote control as an input device**: All experiences should be built so they can be interacted with via up/down/left/right enter and esc/backspace.  More complex inputs should be avoided so that users can navigate via a simple usb remote.
 2. **Lay out screens for 240p/480i on a CRT**: Design layouts and size elements to display well on a CRT TV.  Consider overscan when placing elements on screen.  If you leverage the `root.sh` and `root.sw` properties for sizing you'll get responsive display for LCD tvs out of the box.
-3. **Keep modules self contained**:  If your module just relies on QML then you can simply add your module in a `/modules/[module name]` directory with a `manifest.json` and 240-MP will pick it up for display.  If your module requires a backend then you'll also need to register it in `/src/main.cpp`.  But other than that please keep all of your module source in a `/src/modules/[module name]` folder.  See [Anatomy of a Module](ARCHITECTURE.md#anatomy-of-a-module) for the full layout.
-4. **Don't add tracking or analytics**: Do not include any mechanisms for tracking or reporting usage to an external source that you maintain.  A module should only ever write details to the local 240-MP configuration directory.  If a module relies on connecting to a 3rd party API (example: the Plex module) then it should only communicate with that API directly.
-5. **Browse & Hand-off**: Think of 240-MP and its modules as a way to browse structured content (either on a filesystem or via an API response) and to hand-off to a purpose built tool for an action (like how it relies on MPV for video playback which is purpose built for that ask).  The approach is to leverage existing, purpose built applications that exist on a system and not bundle everything into 240-MP.
+3. **Keep modules self contained**:  If your module just relies on QML then you can simply add your module in a `/modules/[module name]` directory with a `manifest.json` and SIWWM will pick it up for display.  If your module requires a backend then you'll also need to register it in `/src/main.cpp`.  But other than that please keep all of your module source in a `/src/modules/[module name]` folder.  See [Anatomy of a Module](ARCHITECTURE.md#anatomy-of-a-module) for the full layout.
+4. **Don't add tracking or analytics**: Do not include any mechanisms for tracking or reporting usage to an external source that you maintain.  A module should only ever write details to the local settings folder.  If a module relies on connecting to a 3rd party API (example: the Plex module) then it should only communicate with that API directly.
+5. **Browse & Hand-off**: Think of SIWWM and its modules as a way to browse structured content (either on a filesystem or via an API response) and to hand-off to a purpose built tool for an action (like how it relies on MPV for video playback which is purpose built for that ask).  The approach is to leverage existing, purpose built applications that exist on a system and not bundle everything into SIWWM.
 
 ### Understanding the codebase
 
-240-MP is a **browsing shell** plus a set of **self-contained modules**. The shell (`AppCore`) discovers modules at startup, exposes settings, and routes actions; each module owns its own QML views and, optionally, a C++ backend. When the user plays something, the shell hands off to a purpose-built tool (mpv for video).
+SIWWM is a **browsing shell** plus a set of **self-contained modules**. The shell (`AppCore`) discovers modules at startup, exposes settings, and routes actions; each module owns its own QML views and, optionally, a C++ backend. When the user plays something, the shell hands off to a purpose-built tool (mpv for video).
 
 For the full reference — module anatomy, `manifest.json` setting types, `AppCore` / `registerModule`, backend patterns, and the QML view/navigation contract — see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
@@ -64,32 +56,37 @@ A pure-QML module needs **no C++ changes** — the shell discovers it from its m
 - **C++**: backends are `QObject` subclasses — use `Q_INVOKABLE` for slots QML calls and `signals:` for callbacks to QML, and persist state as JSON in the data directory (see [C++ Backend Patterns](ARCHITECTURE.md#c-backend-patterns)).
 - **QML**: views are `FocusScope`s that declare `navParams` and communicate via the `navigateTo` / `goBack` signals — never call router functions directly (see [QML View Patterns](ARCHITECTURE.md#qml-view-patterns)).
 
-### Testing your change
+### Testing
 
-Sorry I've not made time yet to work on automated tests so for now testing is manual:
+Run the [tests](BUILDING.md#tests), then test by hand:
 
-- **Build and run** on at least one target (macOS ARM or Raspberry Pi). See [BUILDING.md](BUILDING.md#run).
-- **Navigate with a remote/keyboard only** and confirm every screen in your change is reachable and exitable.
-- **Check the layout** reads correctly on a CRT (mind overscan) and, ideally, over HDMI/LCD too.
-- **Confirm settings persist** across an app restart, and that existing settings still load.
-- If you can only test on one platform, please indicate that in your PR.
+- **Build and run** on a Raspberry Pi or a desktop.
+- **Navigate with a remote or keyboard only.** Every screen must be reachable, and you must be able to leave it.
+- **Check the layout** on a CRT (mind the overscan) or in 4:3, and on HDMI.
+- **Check that settings** survive a restart and that existing settings still load.
+- **Hardware changes:** keep the servo safety monitor and the time limits working. Test LOAD and EJECT with your hand near the power switch.
+
+Say in the pull request what you could not test.
+
+### Licenses
+
+The TV simulator is GPL-2.0 only and SIWWM is GPL-3.0. Do not copy code between `third_party/tv-simulator` and the rest of the project. Changes to the simulator go to [its fork](https://github.com/nad22/MiSTer-TV-Simulator/tree/siwwm) first.
 
 ### Note on AI Use
 
-- I used (and will continue to use) AI tools when building 240-MP so leveraging AI tools for development is very much allowed. With that in mind, contributors are expected to own and understand the code they submit and any communication in a PR (including code, code comments, and GitHub comments) must come from a human contributor, not an AI agent acting autonomously.
-- Pull requests should include a detailed description that outlines the scope of AI involvement (e.g. which parts were AI-generated and what human testing or review was performed prior to submission). PRs that omit this disclosure may be closed without review.
+AI tools are welcome; large parts of this project were written with them. You are expected to understand the code you submit. Describe in the pull request which parts were generated and how you checked them.
 
 ### Best-practices checklist
 
 Before opening a PR, please check your change against these:
 
-- [ ] **Changes work with remote-only navigation** works end to end — up/down/left/right, enter, and esc/backspace. No mouse or complex input added.
+- [ ] **Remote-only navigation** works end to end — up/down/left/right, enter, and esc/backspace. No mouse or complex input added.
 - [ ] **Sized and positioned elements using the `root.sh` / `root.sw` properties**, did not hardcode pixel sizes, and kept CRT overscan in mind.
-- [ ] **Avoided hardcoded values** where a parameter or existing variable would do the change parameterized as much as possible.
+- [ ] **Avoided hardcoded values** where a parameter or existing variable would do.
 - [ ] **Didn't add tracking or analytics.** The only network calls (if needed) are direct to the third-party API the module integrates with.
 - [ ] **Only writes to the local data directory** (`config.json` and module state files) — nothing outside it.
 - [ ] **Browse & hand-off** — heavy lifting (like playback) is handed to a purpose-built tool, not bundled in.
 
 ## License
 
-By contributing, you agree your contributions are licensed under GPL (please see [LICENSE](LICENSE)).
+By contributing, you agree your contributions are licensed under the GPL-3.0 (see [LICENSE](LICENSE)).

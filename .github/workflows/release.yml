@@ -88,4 +88,4 @@ jobs:
           body: |
             ## SIWWM ${{ github.ref_name }}
 
-            Raspberry Pi OS Trixie (arm64): Follow [INSTALL.md](INSTALL.md) and use the included `scripts/install.sh`.
+            Raspberry Pi OS Trixie (arm64): Follow the [installation guide](https://github.com/nad22/SIWWM/blob/main/INSTALL.md), or use **Settings > Update** in SIWWM.

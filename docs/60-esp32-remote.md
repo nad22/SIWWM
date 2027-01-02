@@ -1,8 +1,12 @@
-# ESP32 Bluetooth Remote
+# Remote
 
-The ESP32 remote advertises as `VCR_REMOTE` and sends line-oriented commands over Bluetooth Serial/SPP/RFCOMM. Its firmware is part of this repository: [firmware/esp32-remote](../firmware/esp32-remote/).
+![Remote control with colored buttons and a jog wheel](images/remote.jpg)
 
-## Hardware
+The remote is an ESP32 with 14 buttons, a jog wheel, and a status LED. It talks to SIWWM over Bluetooth. Its firmware is part of this repository: [firmware/esp32-remote](../firmware/esp32-remote/).
+
+To get started: [wire it](#parts), [flash the firmware](#firmware-build), and [pair it](#pairing).
+
+## Parts
 
 - ESP32 DevKit (30 or 38 pins). It must be a classic ESP32: the S2, S3, and C3 have no Bluetooth Classic.
 - Momentary push buttons, each between its GPIO and GND. The firmware enables the internal pull-ups, so no resistors are needed.
@@ -66,7 +70,7 @@ CHAPTER_NEXT
 CHAPTER_PREV
 ```
 
-Commands are CRLF-terminated. SIWWM maps supported commands through `VcrHardwareController` and `InputManager`.
+Commands are CRLF-terminated. You can map every command to another action in **Settings > ESP32 Remote**.
 
 ## Raw Mode
 
@@ -134,7 +138,8 @@ bluetoothctl info <MAC_ADDRESS>
 ## Rotary Encoder
 
 - During playback, the encoder seeks. **Encoder Slow Seek** is the distance per step. Turning faster than **Fast Trigger** steps per second uses **Encoder Fast Seek**, which is the distance per ten steps.
-- In **Games**, it moves the paddle. **Settings > Games > Paddle Sensitivity** sets how far it moves per step.
+- In TV mode, it changes the channel.
+- In [Games](80-games.md), it moves the paddle or turns the ship.
 - Everywhere else, it scrolls the current list, one row per step.
 
 One turn has about 24 steps. **Menu Sensitivity** and **Video Sensitivity** scale the number of steps: at 200 % half a turn does what a full turn does at 100 %.
@@ -146,41 +151,11 @@ The +10 and -10 buttons always seek 10 seconds, or scroll three rows in a list. 
 - **FF / RW, short press:** spool until Play is pressed. Each further press goes to the next speed. The speeds are multiples of normal playback, 2x or more; low speeds look smoothest.
 - **FF / RW, held for half a second or longer:** spool only while the button is held, then play.
 - **Up / Down / Left / Right, held:** repeat in lists, glide in games.
-- **OK, held:** keeps firing in Static Storm and Tape Drift.
+- **OK, held:** keeps firing in some games.
 
 FF and RW on the front panel work the same way.
 
-## Games
-
-| Game | OK | Up / Down |
-| --- | --- | --- |
-| Pong | serve, pause | move the paddle |
-| Tape Breaker | start the ball, pause | pause |
-| Static Storm | start, fire | pause |
-| Tape Drift | start, fire | Up: thrust (hold), Down: pause |
-
-Left / Right steer in all games but Pong. Back quits to the main menu.
-
-**Tape Breaker:** clear all blocks. A block takes one to three hits, shown by its color. Some drop a power-up to catch with the paddle:
-
-| Label | Effect |
-| --- | --- |
-| LP | wide paddle for 18 s |
-| SLO | slow ball for 12 s |
-| DUB | two more balls |
-| HEAD | ball cuts through blocks for 7 s |
-| TAB | floor that saves one ball |
-| EXT | extra tape (life) |
-
-**Static Storm:** shoot the interference before it reaches the bottom. A hit costs 25 % of the signal, interference that gets through costs 10 %, and a cleared wave restores 15 %. The game ends without a signal.
-
-**Tape Drift:** turn the ship and break up the drifting cassettes. A cassette breaks into two reels, a reel into two screws. One turn of the encoder is one turn of the ship. From wave 2 on, magnets cross the field and pull in the ship and its shots; three hits destroy one. Every 5000 points give an extra life.
-
-### Sound
-
-Game sounds play on the internal speaker (`sounds.device` in `config/vcr-hardware.json`). Set the volume with Left / Right on **Sound Volume** at the end of the games list, or in **Settings > Games**. It is independent of the VCR sound volume. The speaker accepts one source at a time, so tape sounds and videos interrupt game sounds.
-
-## SIWWM Configuration Menu
+## Settings
 
 Open **Settings > ESP32 Remote** to:
 
@@ -192,7 +167,7 @@ Open **Settings > ESP32 Remote** to:
 - set the encoder sensitivity for menus and for video
 - invert the encoder direction
 
-Settings are saved in `config/vcr-hardware.json`. Mapping `NONE` disables the selected firmware command.
+Settings are saved in `~/.local/share/SIWWM/vcr-hardware.json`. Mapping `NONE` disables the selected firmware command.
 
 The `remote` section is:
 
@@ -213,8 +188,7 @@ The `remote` section is:
 - Paired but not connecting: **Forget Remote**, then pair again
 - See what SIWWM receives: `sudo journalctl -u siwwm -f | grep -E "vcr.remote|vcr.input"`
 - See what the remote sends: `pio device monitor -b 115200` prints `[TX] <command>` for every button
-- No commands: verify CRLF, pairing, channel, and SIWWM Bluetooth support
 - Reversed encoder: toggle **Invert Encoder** in the menu
 - Encoder moves too far or not far enough: adjust Menu Sensitivity or Video Sensitivity
 - Holding a button has no effect: flash the current remote firmware
-- Repeated button events: verify debounce and ground wiring
+- A button reacts twice: check the ground wire, or raise `DEBOUNCE_MS`

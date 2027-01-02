@@ -1,204 +1,123 @@
-<img src="https://github.com/user-attachments/assets/73c3e46f-a74a-4d96-9c4f-ae30f28378be" />
-
 # SIWWM
 
-This fork integrates physical VCR hardware for the Raspberry Pi: GPIO buttons, SSD1309 OLED display, load/eject servos, ESP32 Bluetooth remote input, and the existing PN532/PCSC NFC reader module. Kodi and LibreELEC service code are not used by this application.
+**Sinnlos im Weltall Watching Machine**: a small 3D-printed VCR that plays your videos. It has working buttons, a motorized tape slot, a green display, and a remote control with a jog wheel.
 
-See `config/vcr-hardware.json` for the Raspberry Pi hardware mapping. Hardware access is implemented by `src/hardware/VcrHardwareController.cpp` and is exposed to the Qt/QML application as `vcrHardware`.
+![The SIWWM video recorder with a cassette on top](docs/images/siwwm.jpg)
 
-## SIWWM Documentation
+Inside is a Raspberry Pi 4 that runs SIWWM, a fork of [240-MP](https://github.com/anthonycaccese/240-MP). Put in a cassette and the film on its NFC tag starts. Press STOP and the tape stays loaded. Switch to TV and you zap through live channels with a programme guide. In between, there are four games to play with the jog wheel.
+
+| The remote | A cassette |
+| --- | --- |
+| ![Remote control with colored buttons and a jog wheel](docs/images/remote.jpg) | ![3D-printed cassette with a handwritten label](docs/images/cassette.jpg) |
+
+## Built on Two Great Projects
+
+SIWWM would not exist without these two projects. Thank you for building them, and for sharing them as free software!
+
+- **[240-MP](https://github.com/anthonycaccese/240-MP)** by Anthony Caccese and its contributors: the VCR-style media player this project is a fork of. The menus, the modules for local files, Plex, Jellyfin, Emby, YouTube, and weather, and the handoff to mpv all come from there.
+- **[MiSTer TV Simulator](https://github.com/killer1500nw/MiSTer-TV-Simulator)** by killer1500nw: 90s television with channels, schedules, ads, and a programme guide. It was written for the MiSTer FPGA. SIWWM's TV mode is a port of it, kept in the fork [nad22/MiSTer-TV-Simulator](https://github.com/nad22/MiSTer-TV-Simulator/tree/siwwm).
+
+If you like SIWWM, please give them a star too. Without the VCR hardware, 240-MP itself is the better choice: it also runs on other Raspberry Pi models, macOS, and SteamOS.
+
+## Screenshots
+
+### Video Player
+
+| Main menu | Local tapes |
+| --- | --- |
+| ![Main menu](docs/images/menu.png) | ![List of local tapes](docs/images/local-tapes.png) |
+| **On-screen menu** | **Fast forward** |
+| ![Player with progress bar, audio, and crop buttons](docs/images/player.jpg) | ![Picture during fast forward at 30x](docs/images/player-ff.jpg) |
+
+### TV Mode
+
+| Channel banner | Programme guide |
+| --- | --- |
+| ![Channel banner over the running programme](docs/images/tv-banner.jpg) | ![Programme guide with six channels](docs/images/tv-guide.png) |
+| **Another look of the guide** | **Changing the channel** |
+| ![Programme guide with the current and next programme](docs/images/tv-guide-modern.jpg) | ![Static while the channel changes](docs/images/tv-static.jpg) |
+
+### Games
+
+| Pong | Tape Breaker |
+| --- | --- |
+| ![Pong](docs/images/game-pong.png) | ![Tape Breaker](docs/images/game-tape-breaker.png) |
+| **Static Storm** | **Tape Drift** |
+| ![Static Storm](docs/images/game-static-storm.png) | ![Tape Drift](docs/images/game-tape-drift.png) |
+
+## Features
+
+- **A real front panel:** buttons for play, stop, rewind, fast forward, and skip, a motorized tape slot with a door, and VCR sounds from a built-in speaker.
+- **OLED display** with clock, tape counter, and the name of the tape or TV channel.
+- **Bluetooth remote** with an ESP32. The jog wheel seeks in videos, scrolls lists, changes channels, and moves the paddle in games.
+- **Cassettes with NFC tags** that start a film, through [Zaparoo Core](https://zaparoo.org/).
+- **Videos** from local folders, Plex, Jellyfin, Emby, and YouTube, with VCR-style spooling and optional deinterlacing.
+- **TV mode** with live channels built from your own videos, a programme guide, and ads in the breaks.
+- **Games:** Pong, Tape Breaker, Static Storm, and Tape Drift, with retro sounds.
+- **Also included:** weather, ambient videos, and your own scripts.
+- **Updates** from the settings menu.
+
+## Hardware
+
+- Raspberry Pi 4 with Raspberry Pi OS Lite 64-bit
+- SSD1309 OLED, 128x64
+- MAX98357A I2S amplifier with a speaker
+- Two servos for the tape motor and the door
+- NFC reader supported by Zaparoo, and NFC tags for the cassettes
+- ESP32 DevKit, buttons, and a rotary encoder for the remote
+- Push buttons, two switches in the tape slot, and a power latch circuit
+
+The full parts list is in [Hardware](docs/10-hardware.md). All of these parts are optional for trying out the software: what is missing is skipped. Files for the 3D-printed case are not part of this repository.
+
+## Installation
+
+On a Raspberry Pi 4 with Raspberry Pi OS Lite 64-bit (Trixie):
+
+```bash
+bash <(curl -fsSL https://github.com/nad22/SIWWM/releases/latest/download/install.sh)
+```
+
+The installer changes the boot configuration of the Pi for the VCR hardware. Read the [installation guide](INSTALL.md) first.
+
+## Documentation
 
 | Document | Contents |
 | --- | --- |
-| [Project Overview](docs/00-project-overview.md) | SIWWM scope, operating modes, and system boundaries |
-| [Hardware Parts](docs/10-hardware.md) | GPIO, OLED, I2S, NFC, remote, latch, and reserved pins |
-| [Software Architecture](docs/20-software-architecture.md) | Hardware controller, mpv handoff, TV mode, NFC, and configuration |
-| [Servo Configuration](docs/40-servos.md) | PWM channels, pulse values, sequences, limits, and safety |
-| [Wiring and Commissioning](docs/50-wiring.md) | Pin wiring, latch schematic, firmware block, and acceptance tests |
-| [Raspberry Pi Installation](docs/30-installation.md) | OS setup, installer, hardware verification, updates, and troubleshooting |
-| [ESP32 Remote](docs/60-esp32-remote.md) | Parts, wiring, firmware build, Bluetooth pairing, commands, and debugging |
-| [TV Mode](docs/70-tv-simulator.md) | Channels, programme guide, ads, keys, and the channel editor |
-| [End-User Installation](INSTALL.md) | Full Raspberry Pi, macOS, and Linux installation instructions |
-| [240-MP Architecture](ARCHITECTURE.md) | Upstream module, navigation, backend, and mpv architecture |
-| [Building](BUILDING.md) | Development builds and release workflow |
-| [Contributing](CONTRIBUTING.md) | Development principles and contribution workflow |
+| [Installation](INSTALL.md) | Prepare the Pi, install, update, uninstall, troubleshooting |
+| [User Guide](docs/00-user-guide.md) | Front panel, tapes, NFC cassettes, display, settings |
+| [Hardware](docs/10-hardware.md) | Parts list and GPIO overview |
+| [Wiring](docs/50-wiring.md) | Connections, power latch, and commissioning checklist |
+| [Servos](docs/40-servos.md) | Calibration and the load and eject sequences |
+| [Remote](docs/60-esp32-remote.md) | Build, flash, pair, and configure the ESP32 remote |
+| [Modules](docs/30-modules.md) | Local Tapes, Plex, Jellyfin, Emby, YouTube, and more |
+| [TV Mode](docs/70-tv-simulator.md) | Channels, programme guide, ads, and the channel editor |
+| [Games](docs/80-games.md) | Controls, rules, and sound |
 
-This repository fully replaces the earlier VCR-RPi project. It contains everything SIWWM needs, including the [ESP32 remote firmware](firmware/esp32-remote/).
+For developers:
 
----
-
-# 240-MP (upstream base)
-
-240-MP is a retro VCR style frontend to play content on [Raspberry Pi](https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing) (preferably hooked up to a CRT TV), Steam OS (and other Linux x86_64 distros) or MacOS (ARM).
-
-Playback experiences are handled via modules to enable new integrations without requiring major changes to the overall frontend. Try to think of each module as a different input on a VHS deck. There are 8 included modules currently: [Local Files](https://github.com/anthonycaccese/240-MP/wiki/Module:-Local-Files), [Plex](https://github.com/anthonycaccese/240-MP/wiki/Module:-Plex), [Jellyfin](https://github.com/anthonycaccese/240-MP/wiki/Module:-Jellyfin), Emby, [YouTube](https://github.com/anthonycaccese/240-MP/wiki/Module:-YouTube), [NFC Reader](https://github.com/anthonycaccese/240-MP/wiki/Module:-NFC-Reader), [Weather](https://github.com/anthonycaccese/240-MP/wiki/Module:-Weather) and a module similar to art/wallpaper modes on modern tvs called [Ambient:Mode](https://github.com/anthonycaccese/240-MP/wiki/Module:-Ambient-Mode).
-
-It's built to work in conjuction with [MPV](https://github.com/anthonycaccese/240-MP/wiki/MPV) which will be installed (or updated) as a dependency during the [install](#Install) steps.  Some modules (like YouTube and NFC Reader) have additional dependencies which are covered on their associated wiki pages under the "To Enable" sections.
-
-## Video Overview
-
-Watch on YouTube: https://youtu.be/r-gylGDoELY
-
-## Photos
-
-| Module Selection | Item Detail |
+| Document | Contents |
 | --- | --- |
-| <img src="https://github.com/user-attachments/assets/9472d55a-4617-4a7f-80c4-32aa28494048" /> | <img src="https://github.com/user-attachments/assets/4f7d8230-860a-4ace-9370-9f59f43289c0" /> |
+| [Software Overview](docs/20-software-architecture.md) | What SIWWM adds to 240-MP and how the parts work together |
+| [Architecture](ARCHITECTURE.md) | Modules, settings, views, and playback in detail |
+| [Building](BUILDING.md) | Build from source, debugging, and releases |
+| [Contributing](CONTRIBUTING.md) | Guidelines for changes |
+| [Security](SECURITY.md) | How to report a vulnerability |
+| [Remote Firmware](firmware/esp32-remote/) | PlatformIO project for the ESP32 |
 
-| Resume Option | Playback | Settings |
-| --- | --- | --- |
-| <img src="https://github.com/user-attachments/assets/490e9ebd-fab2-4fd1-9959-35ebb619eff0" /> | <img src="https://github.com/user-attachments/assets/a3c768c7-6ede-4cdf-9d03-90aee7b8cdfb" /> | <img src="https://github.com/user-attachments/assets/0fd48977-8776-4334-b34e-d12256f23b97" /> |
+## More Thanks
 
-## Modules
-
-### Ambient:Mode ([Wiki](https://github.com/anthonycaccese/240-MP/wiki/Module:-Ambient-Mode))
-- Supported video file types: `"mp4", "mkv", "avi", "mov", "m4v", "webm", "wmv", "flv", "f4v", "mpg", "mpeg", "vob"`
-- Playlist support for audio tracks using `m3u` and `m3u8` files
-- Mix video with a different audio track
-- Loops forever until you stop it
-
-### Emby Module ([Wiki](https://github.com/anthonycaccese/240-MP/wiki/Module:-Emby))
-- Supported library types: `movies, tvshows, homevideos, boxsets`
-- Username / password authentication, Emby Connect (emby.media cloud account, with server picker), or Emby Connect PIN sign-in (enter a code at emby.media/pin — no typing on the TV)
-- Select specific libraries to display
-- Continue Watching, Next Up and Resume Playback
-- Autoplay next episode in a season (optional, off by default)
-- Intro/Credit skip using the server's chapter markers (when detected)
-- Collections support
-- Select preferred audio/subtitle track before playback and switch tracks during playback
-- Full library browsing by letter
-- Show/Season browsing
-- Video quality selection: Direct Playback (Default) or Transcode options
-
-### Jellyfin ([Wiki](https://github.com/anthonycaccese/240-MP/wiki/Module:-Jellyfin))
-- Supported library types: `movies, tvshows, homevideos, boxsets`
-- "Quick Connect" authentication
-- Select specific libraries to display
-- Continue Watching, Next Up and Resume Playback
-- Autoplay next episode in a season (optional, off by default)
-- Collections support
-- Select preferred audio/subtitle track before playback and switch tracks during playback
-- Full library browsing by letter
-- Show/Season browsing
-- Video quality selection: Direct Playback (Default) or Transcode options
-
-### Local Files ([Wiki](https://github.com/anthonycaccese/240-MP/wiki/Module:-Local-Files))
-- Supported file types: `"mp4", "mkv", "avi", "mov", "m4v", "webm", "wmv", "flv", "f4v", "mpg", "mpeg", "vob"`
-- Playlist support using `m3u` and `m3u8` files
-- Folder browsing
-- Loop playback
-- Shuffle playback
-- Playback history
-- Switch audio/subtitle tracks during playback
-
-### NFC Reader ([Wiki](https://github.com/anthonycaccese/240-MP/wiki/Module:-NFC-Reader))
-- Start video playback via NFC cards
-  - Supports the mapping of video paths, YouTube URLs and content from a Plex library
-- Reader support:
-  - `PN532 USB` — recommended. Needs no drivers or daemon on any platform, so it also works on immutable distros like SteamOS
-  - `ACS ACR122U` and other PC/SC contactless readers — needs `pcscd` (see `scripts/setup-nfc-reader.sh`)
-- Readers are detected automatically; no configuration needed
-- Maps cards to videos via per-card text files in a `nfc_tags` data directory
-- Tapping an unknown card auto-creates a stub tag file for it
-
-### Plex ([Wiki](https://github.com/anthonycaccese/240-MP/wiki/Module:-Plex))
-- Supported library types: `Movies, TV Shows, Other Videos`
-- Server switching
-- User profile switching and auto sign in
-- Select specific libraries to display
-- Continue Watching and Resume
-- Autoplay next episode in a season (optional, off by default)
-- Write an NFC card for any movie, episode, season or show from its detail screen to use with the NFC Reader module
-- Hub, Playlist, Collection and Category support
-- Folder browsing — walk a library by its on-disk folder structure
-- Movie editions
-- Select preferred audio/subtitle track before playback and switch tracks during playback
-- Full library browsing by letter
-- Show/Season browsing
-- Video quality selection: Direct Playback (Default) or Transcode options
-
-### Scripts ([Wiki](https://github.com/anthonycaccese/240-MP/wiki/Module:-Scripts))
-- Run your own `.sh` scripts from a folder, so 240-MP can launch anything else on the machine (FieldStation42, RetroArch, `yt-dlp -U`, updates)
-- Two run modes per script, set in its `.txt` file:
-    - `console` — 240-MP stays on screen and shows the script's output
-    - `takeover` — the script gets the whole display, and 240-MP returns when it exits
-- A `.txt` file beside each script sets its display name and options; one is created for you automatically the first time a script is seen
-- Mark a script as a favorite to put it on the main menu alongside the other modules (press play/pause on it in the list)
-- Optionally auto-run one script when 240-MP starts
-- Off by default; enable it in Settings and point it at your scripts folder
-
-### Weather ([Wiki](https://github.com/anthonycaccese/240-MP/wiki/Module:-Weather))
-- Inspired by [WeatherStar 3000+](https://github.com/netbymatt/ws3kp) by netbymatt
-- Integrates with Open-Meteo to provide weather forecasts for worldwide locations
-- Integrates with NWS to provide current conditions for US locations
-- For your main location it displays Current Conditions and Extended (3-day forecast)
-- Can display forecast data for 6 additional locations
-- Supports background music, US/Metric Units and 12-hour/24-hour time display
-
-### YouTube ([Wiki](https://github.com/anthonycaccese/240-MP/wiki/Module:-YouTube))
-- List content from YouTube RSS feeds and playback via mpv + yt-dl (no auth required)
-- View Subscriptions: Browse the latest videos from your configured channels as a reverse chronological list
-- Browse videos by Channel
-- Save to a local Watch Later list
-- View your local Watch History
-- Resume Playback
-- Set Playback Resolution: 480p (default and good for the RaspberryPi), 720p and 1080p
-- Choose to Display Shorts or not (default is On)
-
-## Install
-- [On a Raspberry Pi](INSTALL.md#on-a-raspberry-pi)
-- [On macOS (ARM)](INSTALL.md#on-macos-arm)
-- [On SteamOS / Linux x86_64](INSTALL.md#on-steamos--linux-x86_64)
-
-## Hardware Testing
-- [Raspberry Pi 3B](https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing#raspberry-pi-3b)
-- [Raspberry Pi 3B+](https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing#raspberry-pi-3b-1)
-- [Raspberry Pi 4B](https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing#raspberry-pi-4b)
-- [Raspberry Pi 5](https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing#raspberry-pi-5)
-- [Steam Deck](https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing#steam-deck)
-
-## FAQs
-
-- Why didn't you use Kodi/LibreELEC/OSMC?
-    - I've used all of those distros and they are all excellent but I also like making things and wanted something simpler without as many options.  Something that felt like a VCR from my youth.
-- Should I use 240-MP instead of Kodi/LibreELEC/OSMC?
-    - I would recommend thinking about it like this...
-    - All of those distros are amazing, feature rich, work across a ton of devices and have awesome supportive teams behind them.
-    - I on the other hand am just one person making nostalgic things for my own niche use cases.
-    - If those use cases match with what you're looking for, then 240-MP is a bunch of fun and I'd be happy for you to try it.
-    - Otherwise, the well known distros are spectacular and you should likely open those doors instead.
-- Will this work on other Raspberry Pi models? (like the 5, 2 zero, etc...)
-    - I've tested on the 4b, 3b+ and 3b. Other users have confimred the 5 works well too and all the details on what we've confimred can be found here: https://github.com/anthonycaccese/240-MP/wiki/Hardware-Testing
-    - If its not on that list then the short answer is "we don't know but please feel free try and let us know if it works"
-- Where does the name "240-MP" come from?
-    - 240 has a double meaning referring to the longest [VHS tape length](https://en.wikipedia.org/wiki/VHS#Tape_lengths) and love for [CRT TVs](https://consolemods.org/wiki/CRT:What_is_240p%3F) as a display type.
-    - MP also has a double meaning of "Media Player" and a play on the "SP/LP/EP/SLP" terminology that was used to refer to the recording quality for VHS recordings.
-- Does the 240 in the name mean that it outputs at 240p resolution?
-    - The UI scales based on the OS config and output cables you are using.
-    - For example: the output resolution for the menu and video playback when using it on a CRT with the configs I use is 480i/576i
-- Does 240-MP support RGB out instead of composite?
-    - 240-MP is just an app that runs on top of an already configured Operating System. If you are able to configure your OS on the Raspberry Pi to output over RGB then 240-MP will simply scale and display to that output when it boots up as well.
-    - If you have a combination of RGB out + OS configuration that works well then please add a comment here with your set up details: https://github.com/anthonycaccese/240-MP/discussions/44
-- Does 240-MP work over HDMI on a modern television too?
-    - Yes! The UI was built to scale on modern televisions over HDMI as well.
-    - Please make sure you use the config.txt I provide for HDMI and it will output at the proper resolution for a modern tv.
-- Does 240-MP support bluetooth keyboards/remotes/controllers?
-    - 240-MP is just an app that runs on top of an already configured Operating System. If your OS has a way to configure and set up bluetooh controllers then 240-MP will simply see them as controllers when it boots up.
-
-## Credits & Acknowledgments
-
-- The `VCR OSD Mono` font was created by Riciery Santos Leal (a.k.a. mrmanet) https://www.dafont.com/vcr-osd-mono.font
-- The `Unifont` font (used as a fallback for characters that VCR OSD Mono does not cover) is GNU Unifont by Roman Czyborra, Paul Hardy, et al., licensed under the SIL Open Font License v1.1. https://unifoundry.com/unifont/ — license text: [assets/fonts/LICENSE-unifont.txt](assets/fonts/LICENSE-unifont.txt)
-- Because this is a hobby project (and a fairly niche use case), I am using [Claude Code](https://www.anthropic.com/product/claude-code) to build a large part of the backend C++ code and structure the modules.  If you have concerns with that, I am glad to talk through it.  Also, please feel free to fork this repo, update any aspects and tailor things to your own use case; that's why the source is fully open and available.
-- Thank you to Plex, Jellyfin, Emby and Open-Meteo for providing open and free apis to enable building modules for each.
-- TV mode is a port of [MiSTer TV Simulator](https://github.com/killer1500nw/MiSTer-TV-Simulator) by killer1500nw.
-- Thank you to [the MPV team](https://mpv.io/) for a simple, extensible and cross platform media player
-- And thank you to the [Raspberry Pi Foundation](https://www.raspberrypi.org/) for helping me fill a drawer with SBCs to tinker with and inspire fun ideas like this project ❤️
+- [mpv](https://mpv.io/) plays all the videos.
+- [Zaparoo Core](https://github.com/ZaparooProject/zaparoo-core) reads the NFC tags.
+- Plex, Jellyfin, Emby, [Open-Meteo](https://open-meteo.com/), and the US National Weather Service provide open interfaces.
+- [WeatherStar 3000+](https://github.com/netbymatt/ws3kp) by netbymatt inspired the weather module.
+- The VCR OSD Mono font is by [Riciery Santos Leal (mrmanet)](https://www.dafont.com/vcr-osd-mono.font). [GNU Unifont](https://unifoundry.com/unifont/) fills in missing characters ([license](assets/fonts/LICENSE-unifont.txt)).
+- The [Blender open movies](https://studio.blender.org/films/) in the screenshots are © Blender Foundation: Big Buck Bunny ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)) and Elephants Dream ([CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)).
+- Large parts of 240-MP and SIWWM were written with [Claude Code](https://claude.com/claude-code).
 
 ## License
 
-This project is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE) for the full text.
+SIWWM is licensed under the [GNU General Public License v3.0](LICENSE), like 240-MP.
 
-You are free to use, study, and modify this code. If you distribute a modified version, you must also distribute it under GPL-3.0 and make the source available.
+The TV simulator in [third_party/tv-simulator](third_party/tv-simulator/) is a separate program under the [GNU General Public License v2.0](third_party/tv-simulator/LICENSE). [SIWWM.md](third_party/tv-simulator/SIWWM.md) lists what the port changed.
 
-The TV simulator in [third_party/tv-simulator](third_party/tv-simulator/) is a separate program under the GNU General Public License v2.0. See its [LICENSE](third_party/tv-simulator/LICENSE) and [SIWWM.md](third_party/tv-simulator/SIWWM.md).
+SIWWM is a hobby project. It is not affiliated with Plex, Jellyfin, Emby, YouTube, MiSTer, or the Blender Foundation.

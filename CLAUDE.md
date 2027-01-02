@@ -1,8 +1,8 @@
-# 240-MP Development Guidelines
+# SIWWM Development Guidelines
 
-240-MP is a retro VHS-style media app built with C++ Qt6 + QML, targeting Raspberry Pi 4 and macOS. Modules are self-contained media integrations (Plex, Local Files, Ambient Mode, etc.) that the app shell discovers and loads at startup.
+SIWWM is a fork of 240-MP: a VCR-style media app built with C++ Qt6 + QML for a Raspberry Pi 4 in a 3D-printed video recorder, with buttons, OLED, servos, and an ESP32 remote. Modules are self-contained media integrations (Plex, Local Tapes, TV, Games, etc.) that the app shell discovers and loads at startup.
 
-**Playback engine**: 240-MP launches **mpv** as a subprocess for video playback. mpv must be installed separately (`apt install mpv` on RPi/Debian, `brew install mpv` on macOS). The app handles all browsing, auth, and settings; when a video is selected it hands off to mpv fullscreen via `MpvController`, then resumes when mpv exits.
+**Playback engine**: SIWWM launches **mpv** as a subprocess. The app handles browsing, auth, and settings; when a video is selected it hands off to mpv fullscreen via `MpvController`, then resumes when mpv exits. TV mode is a separate Python program that controls mpv (`third_party/tv-simulator`, GPL-2.0: never copy its code into SIWWM or the other way round).
 
 ---
 
@@ -16,10 +16,10 @@ cmake -B build -DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/macos . && cmake --build buil
 cmake --build build
 
 # Run:
-APP_ROOT=$(pwd) ./build/240mp
+APP_ROOT=$(pwd) ./build/240mp.app/Contents/MacOS/240mp
 ```
 
-For the full build/install story on both targets (macOS and Raspberry Pi OS), CI, and config paths, see **[BUILDING.md](BUILDING.md)** and **[INSTALL.md](INSTALL.md)**.
+For building on the Raspberry Pi, releases, tests, and config paths, see **[BUILDING.md](BUILDING.md)** and **[INSTALL.md](INSTALL.md)**.
 
 ---
 
@@ -31,10 +31,11 @@ This file stays intentionally lean. The detailed documentation is single-sourced
 |---|---|
 | Architecture, module anatomy, `manifest.json` setting types, `AppCore` / `registerModule`, C++ backend patterns, input/gamepad handling (`InputManager`), QML view/navigation patterns, Components, config shape | **[ARCHITECTURE.md](ARCHITECTURE.md)** |
 | How to contribute, project principles, best-practices checklist, adding/changing a module, testing, coding style | **[CONTRIBUTING.md](CONTRIBUTING.md)** |
-| Building & running on macOS / Raspberry Pi, CI/release workflow, per-OS config/data directory paths | **[BUILDING.md](BUILDING.md)** |
-| End-user install (Raspberry Pi imaging, `config.txt`, macOS DMG) | **[INSTALL.md](INSTALL.md)** |
+| Building & running, tests, release workflow, config/data directory paths | **[BUILDING.md](BUILDING.md)** |
+| End-user install (Raspberry Pi, `config.txt`, what the installer changes) | **[INSTALL.md](INSTALL.md)** |
 | ESP32 remote firmware (PlatformIO, flashed separately from the app) | **[firmware/esp32-remote/](firmware/esp32-remote/)** |
-| SIWWM hardware wiring, latch, servos, I2S, OLED, NFC, and ESP32 remote | **[docs/](docs/)** |
+| What SIWWM adds to 240-MP: hardware controller, actions, TV mode, NFC | **[docs/20-software-architecture.md](docs/20-software-architecture.md)** |
+| User guide, hardware, wiring, servos, remote, TV mode, games | **[docs/](docs/)** |
 
 ---
 
@@ -45,5 +46,5 @@ This file stays intentionally lean. The detailed documentation is single-sourced
 - **Every module's QML entry point is `Root.qml`** (the router). Views are `FocusScope`s that pass state via `navParams` and communicate via `navigateTo` / `goBack` signals. Size everything with `root.sh` / `root.sw`, never hardcoded pixels.
 - **`PlexBackend` is the reference implementation** for backends.
 - **Config** is `config.json` in the data dir; module settings live under `modules.<id>`. Use `save_setting` / `get_setting` (dot-notation supported), not direct file writes.
-- **An NFC card can hand off to another module** (a Plex guid on a card plays through the Plex module). The NFC backend routes by URI scheme; the receiving module carries a `CardPlay.qml` that resolves and then `replaceWith`s its Player. A module reached this way must bypass its own auth/user gate — a card plays as whoever is already active and must never prompt a profile switch. (Details: [ARCHITECTURE.md → Card Hand-off](ARCHITECTURE.md#card-hand-off-nfc--a-module).)
+- **NFC runs through Zaparoo Core**, which calls `siwwm --play-media <file>`. The Plex card code (`CardPlay.qml`, `NfcCardWriter.qml`) is unused and only kept for merges. (Details: [docs/20-software-architecture.md → NFC](docs/20-software-architecture.md#nfc).)
 - **Gamepad input is centralized in `src/input/InputManager`** (SDL2) and arrives in QML as ordinary synthesized key events — never add gamepad-specific handling to views; if a view handles the right keys it handles gamepads. Footer hint labels bind to `root.hints.*` (adapts keyboard↔gamepad), never hardcoded `[ESC]`/`[ENTER]` strings and never `inputManager.hints.*` directly — context-property bindings throw TypeErrors when the view Loader tears down; id-resolved `root.*` is teardown-safe. (Details: [ARCHITECTURE.md → Input](ARCHITECTURE.md#input-inputmanager).)

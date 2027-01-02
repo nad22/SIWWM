@@ -1,105 +1,82 @@
-# Hardware Parts
+# Hardware
 
-## Required Hardware
+![Front of the SIWWM](images/siwwm.jpg)
 
-- Raspberry Pi 4
-- 5 V power supply with sufficient current for the Pi and peripherals
-- Raspberry Pi OS Lite 64-bit storage media
-- SSD1309 128x64 OLED
-- Momentary buttons for transport and system actions
-- Load/eject servos or mechanical actuators
-- Common ground between the Pi, latch, buttons, OLED, amplifier, and servos
+This page lists the parts and pins. [Wiring](50-wiring.md) shows how to connect them.
 
-## GPIO Reference
+## Parts
 
-| Function | BCM GPIO | Physical Pin |
-| --- | ---: | ---: |
-| Play/Pause | 27 | 13 |
-| Stop | 17 | 11 |
-| Fast Forward | 23 | 16 |
-| Rewind | 22 | 15 |
-| Next | 25 | 22 |
-| Previous | 24 | 18 |
-| Go Start | 26 | 37 |
-| Eject | 5 | 29 |
-| Load | 6 | 31 |
-| Load endstop | 0 | 27 |
-| Reset/UI-TV | 16 | 36 |
-| Reserve1 | 10 | 19 |
-| Reserve2 | 7 | 26 |
-| Reserve3 | 8 | 24 |
-| Clock/Counter | 20 | 38 |
-
-Buttons are active-low and use internal pulls. The Eject debounce is 80 ms, the load endstop debounce is 30 ms, and other buttons use 50 ms.
-
-GPIO0 is only suitable for the load endstop if no HAT EEPROM or alternate HAT function occupies pins 27/28.
-
-## Reserved GPIO
-
-| GPIO | Purpose | Do not claim as a button |
-| --- | --- | --- |
-| 4 | Latch hold output | Yes |
-| 11 | Shutdown input | Yes |
-| 12 | Servo1/PWM channel configuration | Yes |
-| 13 | Servo2/PWM channel configuration | Yes |
-| 18 | I2S BCLK | Yes |
-| 19 | I2S LRCLK/LRC | Yes |
-| 21 | I2S DIN | Yes |
-
-## OLED
-
-The default SSD1309 configuration is:
-
-- Bus: 1
-- Address: `0x3C`
-- Brightness: 207
-- Dim brightness: 8
-- Dim timeout: 0/off
-- Pixel shift: 1 px
-- Clock seconds: enabled
-- Clock colon blink: enabled
-
-OLED connections:
-
-| OLED Pin | Raspberry Pi |
+| Part | Notes |
 | --- | --- |
-| VCC | 3.3 V, pin 1 |
-| GND | Ground, pin 6 |
-| SDA | GPIO2, pin 3 |
-| SCL | GPIO3, pin 5 |
+| Raspberry Pi 4 | with an SSD or microSD card |
+| 5 V power supply | strong enough for the Pi, servos, and amplifier together |
+| SSD1309 OLED, 128x64 | I2C version |
+| MAX98357A amplifier and speaker | I2S |
+| Servo 1, continuous rotation | tape motor |
+| Servo 2, standard | door of the tape slot |
+| Push buttons | front panel, all normally open |
+| LOAD switch | closed while a cassette is in the slot |
+| End switch | closes when the cassette is fully loaded |
+| NFC reader | any reader that Zaparoo supports, for example a PN532 on USB |
+| NFC tags | one for each cassette |
+| Power latch | see below |
+| Remote | see [Remote](60-esp32-remote.md#parts) |
 
-## I2S Amplifier
+Everything except the Pi is optional. SIWWM skips what it does not find.
 
-The project installer enables HiFiBerry DAC/I2S and disables onboard analog audio. A MAX98357A-compatible amplifier normally uses:
+### Power Latch
 
-| Amplifier Pin | Raspberry Pi |
+The latch turns the power on with a push button and cuts it after shutdown.
+
+| Name | Part |
 | --- | --- |
-| VIN | 5 V, pin 2 or 4 |
-| GND | Ground |
-| BCLK | GPIO18, pin 12 |
-| LRC | GPIO19, pin 35 |
-| DIN | GPIO21, pin 40 |
+| Q1 | logic-level P-channel MOSFET, for example NDP6020P or FQP27P06 |
+| Q2 | NPN transistor BC547 or 2N3904 |
+| D1 | Schottky diode 1N5819 |
+| R1, R4 | 10 kOhm |
+| R2 | 1 kOhm |
+| SW1 | push button, normally open |
 
-Leave amplifier mode pins according to the amplifier module's hardware configuration.
+## GPIO Overview
 
-## NFC
+| GPIO | Pin | Use | Name in the configuration |
+| ---: | ---: | --- | --- |
+| 0 | 27 | End switch | `load_endstop` |
+| 2, 3 | 3, 5 | OLED (SDA, SCL) | |
+| 4 | 7 | Power latch, output | |
+| 5 | 29 | EJECT | `eject` |
+| 6 | 31 | LOAD switch | `load` |
+| 7 | 26 | Down (reserve) | `reserve2` |
+| 8 | 24 | Back (reserve) | `reserve3` |
+| 10 | 19 | Up (reserve) | `reserve1` |
+| 11 | 23 | POWER button, input | |
+| 12 | 32 | Servo 2, door | |
+| 13 | 33 | Servo 1, tape motor | |
+| 16 | 36 | TV | `reset` |
+| 17 | 11 | STOP | `stop` |
+| 18, 19, 21 | 12, 35, 40 | Amplifier (BCLK, LRC, DIN) | |
+| 20 | 38 | CLOCK | `time_toggle` |
+| 22 | 15 | Rewind | `rw` |
+| 23 | 16 | Fast forward | `ff` |
+| 24 | 18 | − (skip back) | `prev` |
+| 25 | 22 | + (skip forward) | `next` |
+| 26 | 37 | Jump to the start (spare) | `go_start` |
+| 27 | 13 | PLAY | `play_pause` |
 
-- PN532 USB: recommended, no daemon dependency
-- PC/SC readers such as ACR122U: optional `libpcsclite` and `pcscd`
+Pins without a configuration name are fixed. Do not use them for buttons. GPIO0 only works without a HAT that has an EEPROM.
 
-Run `scripts/setup-nfc-reader.sh` for reader permissions and PC/SC setup.
+## Configuration
 
-## ESP32 Remote
+Most values are in **Settings > VCR Hardware**, **Clock**, and **ESP32 Remote**. SIWWM saves them in `~/.local/share/SIWWM/vcr-hardware.json`. To change a pin, edit that file and restart SIWWM. If it does not exist yet, start with a copy of the defaults:
 
-The Bluetooth remote uses the device name `VCR_REMOTE` and RFCOMM channel 1. See [ESP32 Remote](60-esp32-remote.md) for parts, wiring, and firmware.
+```bash
+cp /opt/siwwm/share/240mp/config/vcr-hardware.json ~/.local/share/SIWWM/
+```
 
-## Power Latch Parts
-
-- Q1: logic-level P-channel MOSFET, for example NDP6020P or FQP27P06
-- Q2: BC547 or 2N3904 NPN transistor
-- D1: 1N5819 Schottky diode
-- R1: 10 kOhm
-- R2: 1 kOhm
-- R4: 10 kOhm
-- SW1: normally-open power button
-- R3: not installed
+| Section | Contents |
+| --- | --- |
+| `buttons` | GPIO number of every button |
+| `display` | OLED address, brightness, dimming, clock, and burn-in protection |
+| `servos` | see [Servos](40-servos.md) |
+| `sounds` | volume and sound device |
+| `remote` | see [Remote](60-esp32-remote.md) |

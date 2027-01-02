@@ -1,35 +1,27 @@
-# 240-MP Security Policy
+# Security
 
-240-MP is a hobby project, but it does handle credentials in some of its modules so security reports are taken seriously.
+Only the [latest release](https://github.com/nad22/SIWWM/releases/latest) is supported. Fixes come as a new release.
 
-## Supported versions
+## Reporting a Vulnerability
 
-This is a single-maintainer project without long-term support branches. Only the **latest
-[release](https://github.com/anthonycaccese/240-MP/releases/latest)** (and the current `main`) is
-supported. Fixes ship in a new release rather than as patches to older tags.
+Please do not describe a vulnerability in a public pull request. Contact the maintainer, [nad22](https://github.com/nad22), privately and include:
 
-## Reporting a vulnerability
+- what the problem is and what an attacker could do with it
+- steps to reproduce it
+- the SIWWM version and your hardware
 
-**Please do not open a public issue for security problems.**
+If the problem also exists in the original projects, please report it there too:
 
-Report privately via GitHub's **[Report a vulnerability](https://github.com/anthonycaccese/240-MP/security/advisories/new)**
-button (Security → Advisories). This opens a private advisory only I can see.
+- [240-MP](https://github.com/anthonycaccese/240-MP/security/advisories/new), for menus and modules
+- [MiSTer TV Simulator](https://github.com/killer1500nw/MiSTer-TV-Simulator), for TV mode
+- mpv, Qt, and Zaparoo Core, for problems in those programs
 
-When reporting, please include:
+## Good to Know
 
-- What the issue is and the potential impact
-- Steps to reproduce (and a proof of concept if you have one)
-- The affected version / commit, and your platform (Raspberry Pi model or macOS)
+SIWWM is made for a home network.
 
-You'll get an acknowledgement as soon as I can verify. Once a fix is ready it will go out in a new release, and i'll gladly credit you if you are ok with it.
-
-## Scope & what to keep in mind
-
-The most sensitive area is third-party authentication:
-
-- **Auth tokens** (e.g. Plex) are stored in the local data directory with `0600` permissions and should never be logged or committed.
-- Modules should only ever talk **directly** to the third-party API they integrate with, and only ever write to the local 240-MP data directory — never to an external service the contributor controls. See the principles in [CONTRIBUTING.md](CONTRIBUTING.md).
-
-Things that are **not** security issues: bugs with no security impact (use a regular
-[bug report](https://github.com/anthonycaccese/240-MP/issues/new/choose) instead), and problems in
-mpv, Qt, or other upstream dependencies (please report those to the respective projects).
+- **Sign-ins** for Plex, Jellyfin, and Emby are stored unencrypted in `~/.local/share/SIWWM`. Anyone who can read the SD card can read them. Do not share this folder.
+- **TV mode** offers a channel editor on port 8090 while it runs. It uses HTTP and a 4-digit code. Do not make this port reachable from the internet.
+- **Zaparoo Core** has its own network interface. See its documentation.
+- **The installer** lets the SIWWM user run a few fixed commands as root without a password, such as shutting down. They are listed in `/etc/sudoers.d/siwwm-*`.
+- SIWWM collects no usage data.

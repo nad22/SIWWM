@@ -1,6 +1,10 @@
 # TV Mode
 
-TV mode plays live channels. Every channel has its own schedule that keeps running, also while SIWWM is off: if you switch to a channel at 20:40, its 20:00 programme is already 40 minutes in. It is a port of [MiSTer TV Simulator](https://github.com/killer1500nw/MiSTer-TV-Simulator).
+TV mode plays live channels. Every channel has its own schedule that keeps running, also while SIWWM is off: if you switch to a channel at 20:40, its 20:00 programme is already 40 minutes in.
+
+![Channel banner](images/tv-banner.jpg)
+
+It is a port of [MiSTer TV Simulator](https://github.com/killer1500nw/MiSTer-TV-Simulator) by killer1500nw. Many thanks for this wonderful project!
 
 ## Channels from the TV Folder
 
@@ -18,22 +22,32 @@ TV/
 - Every folder is a channel. A number at the start of its name is the channel number.
 - Ad folders can be called `Werbung`, `Werbespots`, `Werbeclips`, `Spots`, `Ads`, `Adverts`, or `Commercials`.
 - With ads, programmes start on the half hour and ads fill the gaps. Channels with short clips use a finer grid. Without ads, programmes follow each other directly.
+- The guide shows films of 70 minutes or more with their own title. Shorter videos appear under the name of their folder, like the episodes of a series. Give a short film a folder of its own to see its title.
 
 SIWWM reads the length of every file once, so the first start with a large folder takes a while. It looks for new files every 10 minutes while TV mode runs.
+
+## Programme Guide
+
+PLAY opens the guide. It has several looks: change them with FF.
+
+| Satellite | Cable | Modern |
+| --- | --- | --- |
+| ![Guide as a full-screen table](images/tv-guide.png) | ![Guide with details and preview](images/tv-guide-cable.jpg) | ![Guide as a list with progress bars](images/tv-guide-modern.jpg) |
 
 ## Keys
 
 | Key | Watching | In the guide |
 |---|---|---|
-| UP / DOWN, NEXT / PREV, encoder | Change channel | Move; NEXT / PREV turn the page |
+| UP / DOWN, − / +, jog wheel | Change channel | Move; − / + turn the page |
+| LEFT / RIGHT | Picture shape | Earlier and later programmes |
 | OK | Show the channel banner | Watch the selected channel |
 | PLAY | Open the guide | Close the guide |
 | FF | Picture shape | Look of the guide |
 | RW | Picture shape | Programme information |
 | BACK | Press twice for the main menu | Close the guide |
-| STOP, RESET | Main menu | Main menu |
+| STOP, TV | Main menu | Main menu |
 
-RESET also starts TV mode from the menu. Digits on a keyboard select a channel. The OLED shows the channel number and name.
+TV also starts TV mode from the menu. Digits on a keyboard select a channel. The OLED shows the channel number and name.
 
 ## Channel Editor and Jellyfin/Plex
 

@@ -1,97 +1,75 @@
-# SIWWM Software Architecture
+# Software Overview
 
-## Runtime Stack
+SIWWM is 240-MP plus the VCR hardware, TV mode, and games. This page describes the parts that SIWWM adds. Modules, settings, views, and playback are described in [Architecture](../ARCHITECTURE.md).
 
-```text
-QML application shell
-        |
-Module discovery and routing
-        |
-VcrHardwareController  <->  GPIO / PWM / OLED / Bluetooth
-        |
-MpvController
-        |
-mpv process
+## How the Parts Work Together
+
+```mermaid
+flowchart TD
+    panel["Front panel, switches"] --> vcr["VcrHardwareController"]
+    remote["ESP32 remote"] -- Bluetooth --> vcr
+    vcr --> out["OLED, servos, sounds"]
+    vcr --> main["main.cpp: routes actions"]
+    tag["NFC tag"] --> zap["Zaparoo Core"] -- "siwwm --play-media" --> main
+    main --> input["InputManager"] --> qml["QML views"]
+    main --> mpvc["MpvController"]
+    qml --> mpvc
+    mpvc -- "IPC socket" --> mpv["mpv"]
+    tv["TV simulator (Python)"] -- "IPC socket" --> mpv
 ```
 
-## 240-MP Base
+mpv, Zaparoo Core, and the TV simulator are separate programs. SIWWM starts mpv and the simulator; systemd starts Zaparoo.
 
-SIWWM retains the upstream 240-MP module system:
+| Part | Where |
+| --- | --- |
+| GPIO, OLED, servos, sounds, Bluetooth | `src/hardware/VcrHardwareController` |
+| Game sounds | `src/audio/RetroSound`, notes in `modules/games/views/Sounds.js` |
+| Routing of button actions | `src/main.cpp` |
+| Zaparoo media folders | `src/util/ZaparooLibrary` |
+| TV mode | `src/modules/tv`, `modules/tv`, `third_party/tv-simulator` |
+| Games | `modules/games` |
+| Spooling, PLAY and FF display in the player | `scripts/mpv-shuttle.lua`, `scripts/mpv-media-keys.lua` |
+| Remote firmware | `firmware/esp32-remote` |
+| Hardware settings | `config/vcr-hardware.json` |
 
-- Modules are discovered from `modules/*/manifest.json`.
-- Views use `Root.qml` and `FocusScope` navigation patterns.
-- C++ backends register through `AppCore` and `src/main.cpp`.
-- mpv is launched for playback rather than linked into the application.
-- User configuration is stored in the application data directory.
+## Actions
 
-Read [ARCHITECTURE.md](../ARCHITECTURE.md) for module anatomy and navigation contracts.
-
-## SIWWM Hardware Controller
-
-`src/hardware/VcrHardwareController.cpp` owns:
-
-- GPIO polling and debounce
-- Load-switch and load-endstop state
-- OLED status rendering
-- Servo PWM sequences
-- Servo safety limits
-- I2S sound effects, and synthesized game sounds (`src/audio/RetroSound`, notes in `modules/games/views/Sounds.js`)
-- ESP32 Bluetooth RFCOMM input
-- Hardware action and release signals
-
-Configuration is loaded from `config/vcr-hardware.json`.
-
-## GPIO Actions
-
-The controller maps direct GPIO pins to action names:
+Every button becomes a named action, whether it is on the front panel or on the remote:
 
 - `PLAY_PAUSE`, `STOP`, `FF`, `RW`, `NEXT`, `PREV`, `GO_START`
-- `EJECT`, `LOAD`, `LOAD_STOP`, `RESET`
-- Reserve inputs: `UP`, `DOWN`, `BACK`
-- `TIME_TOGGLE`: switches the OLED between clock and tape counter; ignored in TV mode, which always shows the clock
+- `UP`, `DOWN`, `LEFT`, `RIGHT`, `SELECT`, `BACK`
+- `LOAD`, `LOAD_STOP`, `EJECT`, `RESET` (the TV button), `TIME_TOGGLE` (the CLOCK button)
 
-GPIO4 and GPIO11 are excluded from ordinary button initialization. GPIO18/19/21 are protected from accidental I2S GPIO reuse. GPIO20 is only the I2S capture input, which the DAC does not use, so it carries the clock/counter button.
+`main.cpp` sends transport actions to `MpvController` and the others to `InputManager`, which turns them into key events for the QML views. In TV mode, transport actions go to the TV simulator as keys.
 
-On a Pi 4 or older the levels are read from the GPIO registers (`/dev/gpiomem`). Elsewhere the controller falls back to sysfs and `gpioget`.
+## GPIO
 
-## Display Handoff
+On a Pi 4 or older, the controller reads all levels from the GPIO registers (`/dev/gpiomem`). Elsewhere it falls back to sysfs and `gpioget`. Buttons and the servo safety monitor must read the same source.
 
-On a headless Raspberry Pi session, `MpvController` switches the VT, drops DRM master, and hands the display to mpv.
-
-## TV Mode
-
-`TvBackend` runs the [TV simulator](70-tv-simulator.md) from `third_party/tv-simulator`. `MpvController` starts one idle mpv that stays open until TV mode ends. `TvBackend` then starts `python3 -m tvsim.player.mpv_tv` with mpv's IPC socket. The simulator tells mpv what to play, draws the banner and the guide as mpv overlays, and binds the keys. It reports the channel with `script-message tvsim-channel`, which reaches the OLED through `MpvController::tvChannelChanged`.
-
-The simulator is GPL-2.0 only and SIWWM is GPL-3.0, so it must stay a separate process. Do not copy its code into `src/` or `modules/`, and do not link the two.
+It never uses GPIO4 and GPIO11 (power latch) or GPIO18, 19, and 21 (amplifier) as buttons. GPIO20 is free because the amplifier has no capture input.
 
 ## Servo Safety
 
-Servo1 uses a continuously running safety monitor that can stop the motor on:
+Servo 1 runs under a monitor of its own. It stops the motor when the LOAD switch opens, the end switch closes during loading, a pin cannot be read, the time limit is reached, or SIWWM ends. See [Servos](40-servos.md).
 
-- load switch release
-- endstop activation
-- GPIO read failure
-- maximum run-time expiry
-- application shutdown
+## Display Handoff
 
-Servo2 is a position servo opened/closed with smooth or direct pulse updates according to configuration.
+Without a desktop, only one program can draw on the screen. Before playback, `DisplayHandoff` hands the screen to mpv, and takes it back afterwards. See [Architecture](../ARCHITECTURE.md#raspberry-pi-headless-hand-off-eglfs).
 
-## NFC and Bluetooth
+## TV Mode
 
-NFC cards route through the NFC module and can hand off to another module. Bluetooth remote commands arrive as text events and are normalized by the input manager.
+`MpvController` starts one idle mpv that stays open until TV mode ends. `TvBackend` then starts `python3 -m tvsim.player.mpv_tv` from `third_party/tv-simulator` with mpv's IPC socket. The simulator tells mpv what to play, draws the banner and the guide as mpv overlays, and binds the keys. It reports the channel with `script-message tvsim-channel`, which reaches the OLED through `MpvController::tvChannelChanged`.
 
-`ZaparooLibrary` keeps Zaparoo Core's media database in step with SIWWM. It writes `~/.local/share/zaparoo/launchers/SIWWM.toml` from the media folders set for Local Tapes, TV and Ambient Mode, then requests a scan of the `Video` system. It does so at startup, when one of these folders is changed, and about 30 seconds after files were added or removed. Scans wait until no video is playing. Do not edit `SIWWM.toml`; it is overwritten.
+The simulator is GPL-2.0 only and SIWWM is GPL-3.0, so it must stay a separate process. Do not copy its code into `src/` or `modules/`, and do not link the two.
 
-## Configuration Files
+`third_party/tv-simulator` is a git subtree of [nad22/MiSTer-TV-Simulator](https://github.com/nad22/MiSTer-TV-Simulator), branch `siwwm`. Make changes there first. [SIWWM.md](../third_party/tv-simulator/SIWWM.md) explains how to bring them here.
 
-- `config/vcr-hardware.json`: runtime hardware map
-- `firmware/esp32-remote/include/config.h`: remote pins, timing, and encoder steps (needs reflashing)
-- `config/config.txt.example`: Raspberry Pi firmware configuration template
-- `/boot/firmware/config.txt`: active Pi firmware configuration
-- Application data directory: module settings and runtime state
+## NFC
 
-## Developer References
+Zaparoo Core reads the tags and runs `siwwm --play-media <file>`. That process only passes the path to the running SIWWM through a local socket (`siwwm-zaparoo`) and ends. Taking the cassette out runs `siwwm --stop-media`.
 
-- [ARCHITECTURE.md](../ARCHITECTURE.md)
-- [BUILDING.md](../BUILDING.md)
-- [CONTRIBUTING.md](../CONTRIBUTING.md)
+`ZaparooLibrary` writes `~/.local/share/zaparoo/launchers/SIWWM.toml` from the folders of Local Tapes, TV, and Ambient Mode, then asks Zaparoo to scan its `Video` system. It does so at startup, when one of these folders is changed, and about 30 seconds after files were added or removed. Scans wait until no video is playing. Do not edit `SIWWM.toml`; it is overwritten.
+
+## Remote
+
+SIWWM opens the RFCOMM connection itself and keeps it open. It switches the remote to raw mode, so that scaling and long presses happen in SIWWM. The protocol is in [Remote](60-esp32-remote.md#commands).

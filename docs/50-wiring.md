@@ -1,47 +1,38 @@
-# Wiring and Commissioning
+# Wiring
+
+Turn off the power before you change any wiring. Connect the grounds of all parts: Pi, power supply, latch, servos, amplifier, and display.
 
 ## OLED
 
-| OLED Pin | Raspberry Pi |
+| OLED | Raspberry Pi |
 | --- | --- |
 | VCC | 3.3 V, pin 1 |
-| GND | Ground, pin 6 |
-| SDA | GPIO2/SDA1, pin 3 |
-| SCL | GPIO3/SCL1, pin 5 |
+| GND | ground, pin 6 |
+| SDA | GPIO2, pin 3 |
+| SCL | GPIO3, pin 5 |
 
-## I2S Amplifier
+## Amplifier
 
-| Amplifier Pin | Raspberry Pi |
+| Amplifier | Raspberry Pi |
 | --- | --- |
 | VIN | 5 V, pin 2 or 4 |
-| GND | Ground |
+| GND | ground |
 | BCLK | GPIO18, pin 12 |
 | LRC | GPIO19, pin 35 |
 | DIN | GPIO21, pin 40 |
 
-## Direct Buttons
+## Servos
 
-Wire each button between GPIO and ground. SIWWM applies pull-ups and active-low debounce.
+| Servo | Signal | Power |
+| --- | --- | --- |
+| 1, tape motor | GPIO13, pin 33 | 5 V from the supply, not from a GPIO pin |
+| 2, door | GPIO12, pin 32 | 5 V from the supply, not from a GPIO pin |
 
-| Function | BCM GPIO | Physical Pin |
-| --- | ---: | ---: |
-| Play/Pause | 27 | 13 |
-| Stop | 17 | 11 |
-| Fast Forward | 23 | 16 |
-| Rewind | 22 | 15 |
-| Next | 25 | 22 |
-| Previous | 24 | 18 |
-| Go Start | 26 | 37 |
-| Eject | 5 | 29 |
-| Load | 6 | 31 |
-| Load endstop | 0 | 27 |
-| Reset/UI-TV | 16 | 36 |
-| Reserve1 | 10 | 19 |
-| Reserve2 | 7 | 26 |
-| Reserve3 | 8 | 24 |
-| Clock/Counter | 20 | 38 |
+## Buttons and Switches
 
-## Power Latch Schematic
+Connect each button or switch between its GPIO and ground. No resistors are needed. The pins are in the [GPIO overview](10-hardware.md#gpio-overview).
+
+## Power Latch
 
 ```mermaid
 flowchart LR
@@ -78,7 +69,7 @@ flowchart LR
     GND --> RPI
 ```
 
-## Power Latch Operation
+### How It Works
 
 - Q1 source connects to incoming +5 V.
 - Q1 drain connects to the Raspberry Pi 5 V input.
@@ -91,44 +82,20 @@ flowchart LR
 - `gpio-shutdown` requests clean shutdown.
 - `gpio-poweroff` drives GPIO4 low at shutdown completion and releases Q1.
 
-D1 must be 1N5819 Schottky with anode at node G and cathode at node B. R3 is not installed.
+D1 must be a Schottky diode, with the anode at node G and the cathode at node B. There is no R3.
 
-## Firmware Block
-
-```ini
-[all]
-dtparam=i2c_arm=on
-dtoverlay=hifiberry-dac
-dtoverlay=i2s-mmap
-dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
-gpio=4=op,dh
-dtoverlay=gpio-poweroff,gpiopin=4,active_low=1
-dtoverlay=gpio-shutdown,gpio_pin=11,active_low=1,gpio_pull=up,debounce=100
-dtparam=audio=off
-```
-
-The SIWWM installer normalizes this block and removes legacy GPIO10 latch entries. GPIO10 remains Reserve1.
-
-## OLED Clock
-
-At application boot, the OLED clock starts at `00:00:00`. Open **Settings > VCR Hardware** and choose either:
-
-- **Manual:** adjust the clock hour and minute. The clock starts from the entered value and advances locally.
-- **NTP:** enable system time synchronization through `timedatectl`. The OLED uses the Raspberry Pi system clock.
-
-The clock source and manual start value are stored in `config/vcr-hardware.json`.
+The pins are set up by the [hardware block in config.txt](../INSTALL.md#hardware-block-in-configtxt).
 
 ## Commissioning Checklist
 
 1. Verify Q1 source, drain, and pinout against the datasheet.
 2. Verify D1 orientation: anode at node G, cathode at node B.
-3. Confirm R3 is absent.
-4. Verify common ground between supply, Pi, latch, OLED, and servos.
-5. Verify GPIO4 is immediate high during cold boot and remains high in operation.
-6. Verify GPIO11 is high at rest and low while SW1 is pressed.
-7. Verify the Pi 5 V rail remains above approximately 4.75 V under load.
-8. Verify Q2 and Q1 gate state on cold start and shutdown.
-9. Verify OLED at `/dev/i2c-1`.
-10. Verify PWM under `/sys/class/pwm/pwmchip0/npwm`.
-11. Verify GPIO4 and GPIO11 are absent from `vcr-hardware.json`.
-12. Test repeated cold start, release, shutdown, power-off, and restart cycles.
+3. Verify common ground between supply, Pi, latch, OLED, and servos.
+4. Verify GPIO4 is immediate high during cold boot and remains high in operation.
+5. Verify GPIO11 is high at rest and low while SW1 is pressed.
+6. Verify the Pi 5 V rail remains above approximately 4.75 V under load.
+7. Verify Q2 and Q1 gate state on cold start and shutdown.
+8. Verify OLED at `/dev/i2c-1`.
+9. Verify PWM under `/sys/class/pwm/pwmchip0/npwm`.
+10. Verify GPIO4 and GPIO11 are absent from `vcr-hardware.json`.
+11. Test repeated cold start, release, shutdown, power-off, and restart cycles.

@@ -1,10 +1,65 @@
-# Servo Configuration
+# Servos
 
-SIWWM controls servos through Linux hardware PWM. It does not use software PWM or bit-banging.
+Servo 1 is the tape motor. Servo 2 moves the door of the tape slot. SIWWM drives both with the hardware PWM of the Pi.
 
-## Runtime Configuration
+**Warning:** never power a servo from a GPIO pin. Use a supply that is strong enough, and connect its ground to the Pi.
 
-The default values in `config/vcr-hardware.json` are:
+## Calibration
+
+Do this before you install the mechanism, in **Settings > VCR Hardware**:
+
+1. Set **Servo 1 Stop** to the value at which the motor stands still.
+2. Set **Servo 1 Load** and **Servo 1 Eject** a little below and above it. The further from the stop value, the faster it turns. If it turns the wrong way, swap the two.
+3. Set **Door Closed** and **Door Open** to the end positions of the door.
+4. Load and eject a cassette. Adjust the delays and motor limits if needed.
+
+| Setting | Default | Meaning |
+| --- | ---: | --- |
+| Servo 1 Stop | 1480 us | motor stands still |
+| Servo 1 Eject | 1520 us | motor pushes the cassette out |
+| Servo 1 Load | 1440 us | motor pulls the cassette in |
+| Door Closed / Door Open | 170° / 10° | door positions |
+| Eject Start Delay | 1.0 s | wait before the door opens |
+| Door to Eject Delay | 0.5 s | wait between door and motor |
+| Door Hold Time | 1.5 s | door stays open after ejecting |
+| Eject Motor Limit | 1.5 s | longest run of the motor when ejecting |
+| Load Motor Limit | 10 s | longest run of the motor when loading |
+
+## Loading
+
+1. The cassette closes the LOAD switch.
+2. Servo 1 pulls it in.
+3. Servo 1 stops when the end switch closes, when the LOAD switch opens, or after 10 seconds.
+
+## Ejecting
+
+EJECT moves the motor only if both switches are closed, which means a cassette is fully loaded.
+
+1. Playback stops. SIWWM waits for the start delay.
+2. Servo 2 opens the door.
+3. After the door delay, servo 1 pushes the cassette out. It stops when the LOAD switch opens, or after 1.5 seconds.
+4. After the hold time, servo 2 closes the door.
+
+If a pin cannot be read or SIWWM ends, servo 1 stops at once.
+
+## PWM Channels
+
+| Servo | GPIO | Channel |
+| --- | ---: | ---: |
+| 1, tape motor | 13 | 1 |
+| 2, door | 12 | 0 |
+
+They are turned on in `config.txt`:
+
+```ini
+dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
+```
+
+The door angle becomes a pulse of `500 + angle * 1900 / 180` microseconds.
+
+## Configuration File
+
+These are the defaults of the `servos` section in `vcr-hardware.json`:
 
 ```json
 "servos": {
@@ -43,73 +98,3 @@ The default values in `config/vcr-hardware.json` are:
   }
 }
 ```
-
-## PWM Assignments
-
-The standard firmware block enables:
-
-```ini
-dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
-```
-
-- GPIO12 corresponds to the PWM0/servo2 channel.
-- GPIO13 corresponds to the PWM1/servo1 channel.
-- Servo1 is configured as PWM channel 1.
-- Servo2 is configured as PWM channel 0.
-
-## Servo1: Load/Eject Motor
-
-Servo1 is a continuous or mechanically limited motor controlled by pulse duration:
-
-- Stop: 1480 us
-- Eject: 1520 us
-- Load: 1440 us
-- Eject maximum run: 1.5 seconds
-- Load maximum run: 10 seconds
-
-The safety monitor stops Servo1 if:
-
-- the load switch is released
-- the load endstop is active during load
-- PWM/GPIO state cannot be read
-- the maximum runtime expires
-- the application shuts down
-
-## Servo2: Door/Mechanism Position
-
-Servo2 uses pulse values derived from configured angles:
-
-```text
-pulse_us = 500 + (angle * 1900 / 180)
-```
-
-Defaults:
-
-- Closed angle: 170 degrees
-- Open angle: 10 degrees
-- Speed: 700 degrees/second
-- Smooth ramp: enabled
-
-## Load Sequence
-
-1. The LOAD button starts the load sequence.
-2. Servo1 starts with the load pulse.
-3. Servo2 opens or closes according to the mechanical sequence.
-4. Servo1 stops if the load endstop activates or 10 seconds expire.
-
-## Eject Sequence
-
-1. The EJECT button starts eject unless load/eject safety is already active.
-2. The sequence waits 1 second.
-3. Servo2 moves to the open position.
-4. Servo1 eject pulse runs for up to 1.5 seconds.
-5. Servo2 closes after the configured open hold.
-6. Servo1 returns to the stop pulse.
-
-## Safety Warnings
-
-- Servo power must not be supplied directly by GPIO pins.
-- Use a servo supply and common ground if mechanical load exceeds the Pi rail.
-- Calibrate stop pulses before full mechanical installation.
-- Keep endstop wiring and runtime limits active during commissioning.
-- Never leave servo control dependent only on a UI setting.
