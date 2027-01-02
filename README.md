@@ -104,6 +104,10 @@ For developers:
 | [Security](SECURITY.md) | How to report a vulnerability |
 | [Remote Firmware](firmware/esp32-remote/) | PlatformIO project for the ESP32 |
 
+## Questions and Problems
+
+Please open an [issue](https://github.com/nad22/SIWWM/issues/new/choose). Look at [Troubleshooting](INSTALL.md#troubleshooting) first.
+
 ## More Thanks
 
 - [mpv](https://mpv.io/) plays all the videos.

@@ -2,13 +2,13 @@
 
 Thank you for your interest! Corrections to the documentation, photos of your own build, and reports about other hardware are as welcome as code.
 
-**SIWWM or 240-MP?** The menus and most modules come from [240-MP](https://github.com/anthonycaccese/240-MP), and TV mode comes from [MiSTer TV Simulator](https://github.com/killer1500nw/MiSTer-TV-Simulator). A change that is useful there without the VCR hardware is best offered there first, so that everyone gets it. Please do not report SIWWM problems to those projects unless they also happen in the original.
+**SIWWM or 240-MP?** The menus and most modules come from [240-MP](https://github.com/anthonycaccese/240-MP), and TV mode comes from [MiSTer TV Simulator](https://github.com/killer1500nw/MiSTer-TV-Simulator). A change that is useful there without the VCR hardware is best offered there first, so that everyone gets it. Report problems with SIWWM [here](https://github.com/nad22/SIWWM/issues/new/choose), not to those projects, unless they also happen in the original.
 
 ## Getting Started
 
 1. Build SIWWM: see [Building](BUILDING.md).
 2. Read the [Software Overview](docs/20-software-architecture.md) for the VCR parts and [Architecture](ARCHITECTURE.md) for modules and views.
-3. Fork the repository, work on a branch, and open a pull request against `main`. For larger changes, open a draft pull request early to discuss the idea.
+3. Fork the repository, work on a branch, and open a pull request against `main`. For larger changes, open an [issue](https://github.com/nad22/SIWWM/issues) first to discuss the idea.
 
 ## Submitting code
 

@@ -27,9 +27,11 @@ Do this before you install the mechanism, in **Settings > VCR Hardware**:
 
 ## Loading
 
-1. The cassette closes the LOAD switch.
-2. Servo 1 pulls it in.
+1. You push the cassette in until it closes the LOAD switch.
+2. Servo 1 starts and pulls it in with gears.
 3. Servo 1 stops when the end switch closes, when the LOAD switch opens, or after 10 seconds.
+
+The gears hold the cassette in place until you eject it.
 
 ## Ejecting
 

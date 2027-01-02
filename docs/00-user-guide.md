@@ -10,7 +10,6 @@
 | ■ STOP | Stop and go to the main menu | |
 | ◀◀ / ▶▶ | Rewind and fast forward | |
 | − / + | Skip 30 seconds back or forward | |
-| LOAD switch | Pulls in the cassette | |
 | EJECT | Stops the video and ejects the cassette | Ejects the cassette |
 | TV | Switches to TV mode | Switches to TV mode, and back to the menu |
 | CLOCK | Display shows the clock or the tape counter | same |
@@ -42,7 +41,7 @@ STOP does not take out the tape. The main menu shows which video is loaded, and 
 
 To write a cassette, open the Zaparoo app on your phone, connect it to the Pi, choose a video, and write it to a tag.
 
-Put in the cassette and the video starts. Take it out and the video stops. **Settings > NFC Start Delay** sets how long SIWWM waits first, so the tape motor can finish.
+Push the cassette in until the motor takes over and pulls it in. The video starts. Take it out and the video stops. **Settings > NFC Start Delay** sets how long SIWWM waits first, so the tape motor can finish.
 
 Cassettes play video files from the folders of Local Tapes, TV, and Ambient Mode. They cannot start Plex, Jellyfin, Emby, or YouTube videos.
 

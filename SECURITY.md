@@ -4,7 +4,7 @@ Only the [latest release](https://github.com/nad22/SIWWM/releases/latest) is sup
 
 ## Reporting a Vulnerability
 
-Please do not describe a vulnerability in a public pull request. Contact the maintainer, [nad22](https://github.com/nad22), privately and include:
+Please do not describe a vulnerability in a public issue or pull request. Use **[Report a vulnerability](https://github.com/nad22/SIWWM/security/advisories/new)** instead. Only the maintainer can see the report. Please include:
 
 - what the problem is and what an attacker could do with it
 - steps to reproduce it

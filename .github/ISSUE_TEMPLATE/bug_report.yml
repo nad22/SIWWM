@@ -1,98 +1,67 @@
 name: Bug report
-description: Report something broken in 240-MP
+description: Something in SIWWM does not work
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to file a bug. Most issues here are environment-specific, so the more detail on your hardware and setup, the faster it can be sorted out.
-  - type: checkboxes
-    id: preflight
-    attributes:
-      label: Before you file
-      options:
-        - label: I checked the [Wiki](https://github.com/anthonycaccese/240-MP/wiki) and existing [issues](https://github.com/anthonycaccese/240-MP/issues) and didn't find this.
-          required: true
+        Thank you for the report! Please look at [Troubleshooting](https://github.com/nad22/SIWWM/blob/main/INSTALL.md#troubleshooting) first.
   - type: dropdown
-    id: module
+    id: area
     attributes:
-      label: Area / module
-      description: Which part of 240-MP does this affect?
+      label: Area
       options:
-        - Local Files module
-        - Plex module
-        - Jellyfin module
-        - YouTube module
-        - Ambient Mode module
-        - NFC Reader module
-        - App shell / general (browsing, settings, navigation)
-        - Build (compiling from source)
-        - Install (install.sh / DMG / setup)
+        - Front panel, tape slot, or servos
+        - OLED display
+        - Remote
+        - NFC cassettes (Zaparoo)
+        - Sounds
+        - Video player
+        - TV mode
+        - Games
+        - Local Tapes
+        - Plex, Jellyfin, or Emby
+        - YouTube
+        - Ambient Mode, Weather, or Scripts
+        - Menus and settings
+        - Installation or update
         - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SIWWM version
+      description: Shown at the top of the settings.
+      placeholder: v1.2.0
     validations:
       required: true
   - type: dropdown
     id: platform
     attributes:
-      label: Platform
+      label: Device
       options:
         - Raspberry Pi 4
-        - Raspberry Pi 3B+
-        - Raspberry Pi 3B
-        - Other Raspberry Pi model
-        - macOS (Apple Silicon)
+        - Other Raspberry Pi
+        - macOS or Linux (built from source)
     validations:
       required: true
-  - type: dropdown
-    id: display
-    attributes:
-      label: Display & output
-      description: Overscan and config.txt differences are common culprits, so this helps a lot.
-      options:
-        - CRT via composite (NTSC)
-        - CRT via composite (PAL)
-        - HDMI (TV / monitor)
-        - Other
-    validations:
-      required: true
-  - type: dropdown
-    id: install_method
-    attributes:
-      label: Install method
-      options:
-        - Release install.sh (Raspberry Pi)
-        - macOS DMG
-        - Built from source
-    validations:
-      required: true
-  - type: input
-    id: mpv_version
-    attributes:
-      label: mpv version
-      description: First line of `mpv --version`. Playback issues often trace back to this.
-      placeholder: "mpv 0.xx.0"
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
-      description: What did you do, step by step?
-      placeholder: |
-        1. Open the Plex module
-        2. Select a movie
-        3. ...
-    validations:
-      required: true
-  - type: textarea
-    id: expected
-    attributes:
-      label: Expected vs. actual
-      description: What did you expect to happen, and what actually happened?
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: Logs / terminal output
-      description: Any output from running the app. This is rendered as code, so no backticks needed.
+      label: Log
+      description: Output of `journalctl -u siwwm -b`, from around the time of the problem. Remove private data such as server addresses or sign-in tokens.
       render: shell
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Photos, your wiring, or changes to vcr-hardware.json.

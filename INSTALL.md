@@ -29,7 +29,7 @@ sudo reboot
 
 Without autostart, start SIWWM with `siwwm` on the Pi's own console.
 
-To install a certain version, add its tag at the end of the command, for example `v1.0.133`.
+To install a certain version, add its tag at the end of the command, for example `v1.2.0`.
 
 ### What the Installer Changes
 
